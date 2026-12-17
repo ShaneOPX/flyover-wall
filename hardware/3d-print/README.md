@@ -16,3 +16,15 @@ When you publish a part (a release, a model page or a file listing), start its d
 - A drawing with a letter or number label on the part, its measurements in inches first with millimeters in parentheses, and an orientation marker (up, down, front, back).
 - The print settings (material, layer height, supports, infill) and what you printed it on.
 - The panel it was designed for: Waveshare, 2.5 mm (0.098 in) pitch, 64 x 64 pixels.
+
+## Parts available now
+
+| Part | Folder | File |
+| --- | --- | --- |
+| Board plate | `board-plate/` | `FlyoverWall_BoardPlate.stl` |
+| Flat foot | `foot-flat/` | `FlyoverWall_Foot_Flat.stl` |
+| Foot, small | `foot-small/` | `FlyoverWall_Foot_Small.stl` |
+| Panel bracket, 2 panels | `panel-bracket-2panel/` | `FlyoverWall_PanelBracket_2Panel.stl` |
+| Panel bracket, 4 panels | `panel-bracket-4panel/` | `FlyoverWall_PanelBracket_4Panel.stl` |
+
+All five are STL only and were printed and fit-checked on Waveshare panels. Each folder's README repeats the notice above.
