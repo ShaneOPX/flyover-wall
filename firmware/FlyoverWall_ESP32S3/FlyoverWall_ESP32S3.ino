@@ -1,4 +1,4 @@
-// Flyover Wall firmware - https://flyoverwall.com
+// FlyoverWall firmware - https://flyoverwall.com
 // Copyright (c) 2026 Shane Curd, shaneonthemoon.com. Project home: flyoverwall.com
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
@@ -9,13 +9,14 @@
 // FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details. You should
 // have received a copy of the license along with this program (the LICENSE file), or see
 // <https://www.gnu.org/licenses/>. Source: https://github.com/ShaneOPX/flyover-wall
-// The Flyover Wall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
+// The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
-// (20261217k) STARTUP SPLASH: for the first 15 seconds after power-on the panels show the Flyover Wall logo (a 45 degree MD-11 with violet engines and a contrail), the name in large type, flyoverwall.com and the firmware version in small gray text, while the sign joins Wi-Fi. Wi-Fi, the web pages and Wi-Fi updates keep running underneath. 2 panels get a smaller plane and type; 3 or more panels get the full layout. The setup-instructions screen, the plane screens and the border wait until it ends. flyoverwall.com is now the primary web address in this file's header and log banner, on every web page footer and menu bar, and on the About page. Nothing else changed from 20261217j.
+// (20261217m) NAME: the product name is now FlyoverWall (one word) everywhere this firmware shows or writes it. Wi-Fi updates (OTA + web) unchanged.
+// (20261217k) STARTUP SPLASH: for the first 15 seconds after power-on the panels show the FlyoverWall logo (a 45 degree MD-11 with violet engines and a contrail), the name in large type, flyoverwall.com and the firmware version in small gray text, while the sign joins Wi-Fi. Wi-Fi, the web pages and Wi-Fi updates keep running underneath. 2 panels get a smaller plane and type; 3 or more panels get the full layout. The setup-instructions screen, the plane screens and the border wait until it ends. flyoverwall.com is now the primary web address in this file's header and log banner, on every web page footer and menu bar, and on the About page. Nothing else changed from 20261217j.
 // (20261217j) CITY PAIR SIZE: the airport pair keeps the big letters far more often. Before, if the two codes plus the plane icon did not fit in the text width minus 2 pixels, the pair dropped straight to the small bold font. Now it first closes the gaps around the plane icon from 5 to 3 pixels and uses the full text width, then (for the Sans bold choice) tries the narrower regular-weight 12 point font, and only then the small bold font. On a 3-panel sign about 15% of airport pairs kept the big letters before and about 54% do now (measured from the font tables on 57 common airport codes; not yet seen on a real sign). Nothing else changed from 20261217i.
 // (20261217i) OPEN SOURCE: the firmware is now licensed GPL-3.0-or-later (was All rights reserved). Notices updated in this header, the log banner, the web page footer, the About page and the LICENSES file. No change to how the sign works.
 // (20261217h) SETTINGS CLARITY: what your sign will do (a live plain-English summary on tabs 1 and 2), warnings for missing keys and conflicting choices, and fields that only appear when they matter (airports, countries, types or airlines, board screens, 6-panel wiring order).
@@ -80,8 +81,8 @@
 // (20261213h) TERMS GATE: each service stays off until the owner accepts its terms on /terms (recorded on the board).
 // (20261213g) COMMERCIAL PREP: no API keys in the code (each owner enters their own on /settings), web/OTA password is stored on the board
 // (ships as "password", change it on /password), reset = /reset or 5 quick power cycles, Wi-Fi setup access point, /about page with licenses.
-// (20261213f) TRACKED FLIGHTS: /track page; project renamed Flyover Wall. Wi-Fi updates (OTA + web) unchanged.
-// Flyover Wall stage 1c (data + screens, burn-in-safe idle) - SeenGreat shield rev 1.1 + 3 x Waveshare 64x64 = 192x64
+// (20261213f) TRACKED FLIGHTS: /track page; project renamed FlyoverWall. Wi-Fi updates (OTA + web) unchanged.
+// FlyoverWall stage 1c (data + screens, burn-in-safe idle) - SeenGreat shield rev 1.1 + 3 x Waveshare 64x64 = 192x64
 // Version 20261212ba
 //
 // NEW in 20261212ba: city pair font choice + city pair and airplane icon colors on /settings.
@@ -176,7 +177,7 @@ struct AvApt {                                              // one airport: its 
   int tn; AvTaf tf[4];
   int rn; AvRwy rw[4];
 };
-// ---- tiny clock-screen font: hand drawn for Flyover Wall (caps 4x6, lowercase x-height 4), copyright (c) 2026 Shane Curd, same license as this firmware ----
+// ---- tiny clock-screen font: hand drawn for FlyoverWall (caps 4x6, lowercase x-height 4), copyright (c) 2026 Shane Curd, same license as this firmware ----
 const uint8_t FWTinyBitmaps[] PROGMEM = {
   0xF4,0xC0,0xC0,0xE0,0x80,0x12,0x24,0x48,0x69,0xBD,0x96,0x4C,0x44,0x4E,0x69,0x12,
   0x4F,0xE1,0x61,0x96,0x26,0xAF,0x22,0xF8,0xE1,0x96,0x68,0xE9,0x96,0xF1,0x24,0x44,
@@ -290,7 +291,7 @@ const GFXglyph FWTinyGlyphs[] PROGMEM = {
 };
 const GFXfont FWTiny PROGMEM = {(uint8_t *)FWTinyBitmaps, (GFXglyph *)FWTinyGlyphs, 0x20, 0x7E, 8};
 
-// ---- Flyover Wall city fonts: bitmap fonts generated from Liberation Sans, Mono and Serif (SIL Open Font License 1.1, see LICENSES file) ----
+// ---- FlyoverWall city fonts: bitmap fonts generated from Liberation Sans, Mono and Serif (SIL Open Font License 1.1, see LICENSES file) ----
 // Glyph data format is Adafruit_GFX's GFXfont. These replace the GNU FreeFont based fonts that shipped with Adafruit_GFX.
 
 const uint8_t FWSansBold12Bitmaps[] PROGMEM = {
@@ -1562,13 +1563,13 @@ const GFXfont FWSerifBold12 PROGMEM = {(uint8_t *)FWSerifBold12Bitmaps, (GFXglyp
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261217l-S3"
-#define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>Flyover Wall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
+#define FW_VERSION  "20261217m-S3"
+#define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
 #define DEF_HOME_LAT        39.0170      // Blue Springs, MO (64014) - approximate, edit if you like
 #define DEF_HOME_LON       -94.2816
-#define DEF_RADIUS_MILES    20.0         // 20 mi = 32.2 km (Flyover Wall app goes up to 28 mi)
+#define DEF_RADIUS_MILES    20.0         // 20 mi = 32.2 km (FlyoverWall app goes up to 28 mi)
 #define DEF_POLL_SECONDS    30           // OpenSky: ~1 credit per poll; 30 s = 2,880/day of your 4,000
 #define DEF_AEROAPI_DAILY_CAP 100        // max FlightAware lookups per 24 h (cost guard)
 #define DEF_NEED_ROUTE      true         // true = only show flights with a known origin AND destination
@@ -5083,10 +5084,10 @@ void drawUpdate(const char *msg, int pct) {
 // ---------- web updater ----------
 static const char PAGE[] PROGMEM = R"HTML(
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Flyover Wall updater</title>
+<title>FlyoverWall updater</title>
 <style>body{font-family:sans-serif;max-width:480px;margin:2em auto;padding:0 1em}
 button{padding:.6em 1.2em;font-size:1em}</style></head><body>
-<h2>Flyover Wall firmware update</h2>
+<h2>FlyoverWall firmware update</h2>
 <p>Version: )HTML" FW_VERSION R"HTML(</p>
 <form method="POST" action="/update" enctype="multipart/form-data">
 <p>Choose a compiled <b>.bin</b> file<br>(Arduino IDE: Sketch &gt; Export Compiled Binary).</p>
@@ -5209,7 +5210,7 @@ void sendSettings(const String &msg) {
     "body{font-family:sans-serif;max-width:520px;margin:1em auto;padding:0 1em}label{display:block;margin:.6em 0 .2em;font-size:.9em}"
     "input[type=text],input[type=number],input[type=password],input[type=time]{width:100%;padding:.5em;font-size:1em;box-sizing:border-box}"
     "label.c{margin:.5em 0}h3{margin-top:1.4em;border-bottom:1px solid #ccc}button{padding:.7em 1.4em;font-size:1em;margin-top:1em}"
-    ".ok{color:#070}small{color:#666}.sec{display:none}body.t1 .sec.t1,body.t2 .sec.t2,body.t3 .sec.t3,body.t4 .sec.t4,body.t5 .sec.t5{display:block}body:not(.sa) .adv{display:none!important}#tb{position:sticky;top:2.6em;z-index:50;background:#fff;padding:.4em 0;display:flex;flex-wrap:wrap;gap:.3em;border-bottom:1px solid #ccc}#tb button{margin:0;padding:.5em .8em;font-size:.95em;border:1px solid #9ab;border-radius:6px;background:#eef3f8}#tb button.on{background:#123a5c;color:#fff}.sv{position:sticky;bottom:0;background:#fff;border-top:1px solid #ccc;padding:.4em 0;z-index:40}.sv button{margin:0;background:#06c;color:#fff;border:0;border-radius:6px}.help{background:#f3f7fb;border-left:3px solid #2a5a86;padding:.4em .7em;margin:.6em 0;font-size:.9em}h4{margin:1.1em 0 .2em}</style><noscript><style>.sec,.adv{display:block!important}</style></noscript></head><body class='t1'><h2>Flyover Wall settings</h2><p><small>v" FW_VERSION
+    ".ok{color:#070}small{color:#666}.sec{display:none}body.t1 .sec.t1,body.t2 .sec.t2,body.t3 .sec.t3,body.t4 .sec.t4,body.t5 .sec.t5{display:block}body:not(.sa) .adv{display:none!important}#tb{position:sticky;top:2.6em;z-index:50;background:#fff;padding:.4em 0;display:flex;flex-wrap:wrap;gap:.3em;border-bottom:1px solid #ccc}#tb button{margin:0;padding:.5em .8em;font-size:.95em;border:1px solid #9ab;border-radius:6px;background:#eef3f8}#tb button.on{background:#123a5c;color:#fff}.sv{position:sticky;bottom:0;background:#fff;border-top:1px solid #ccc;padding:.4em 0;z-index:40}.sv button{margin:0;background:#06c;color:#fff;border:0;border-radius:6px}.help{background:#f3f7fb;border-left:3px solid #2a5a86;padding:.4em .7em;margin:.6em 0;font-size:.9em}h4{margin:1.1em 0 .2em}</style><noscript><style>.sec,.adv{display:block!important}</style></noscript></head><body class='t1'><h2>FlyoverWall settings</h2><p><small>v" FW_VERSION
     " &middot; <a href='/'>Updater</a> &middot; <a href='/log'>Log</a></small></p>");
   if (msg.length()) h += "<p class='ok'><b>" + msg + "</b></p>";
   spgFlush(h, fl0, false);
@@ -5557,7 +5558,7 @@ void sendSystemPage(const String &msg) {
     "table{border-collapse:collapse;width:100%;font-size:.92em}td,th{border-bottom:1px solid #e4e4e4;padding:.35em .4em;text-align:left;vertical-align:top}th{background:#f2f5f8}"
     ".ok{color:#070}.bad{color:#b00}.warn{color:#a60}small{color:#666}.bar{background:#dde;height:.8em;border-radius:4px;overflow:hidden;margin:.3em 0}.bar div{background:#2a5a86;height:100%}.bar.w div{background:#d08000}"
     "label{display:block;margin:.6em 0 .2em;font-size:.9em}input[type=text],input[type=password]{width:100%;padding:.5em;font-size:1em;box-sizing:border-box}"
-    "button{padding:.5em 1em;font-size:.95em}code{background:#f2f2f2;padding:0 .2em;word-break:break-all}</style></head><body><h2>System</h2><p><small>Flyover Wall firmware v" FW_VERSION "</small></p>");
+    "button{padding:.5em 1em;font-size:.95em}code{background:#f2f2f2;padding:0 .2em;word-break:break-all}</style></head><body><h2>System</h2><p><small>FlyoverWall firmware v" FW_VERSION "</small></p>");
   if (msg.length()) h += "<p class='ok'><b>" + msg + "</b></p>";
   auto row = [&](const char *label, const String &val) { h += String("<tr><td>") + label + "</td><td>" + val + "</td></tr>"; };
 
@@ -6088,12 +6089,12 @@ String obDonePage() {
   return h;
 }
 String obPage(int s, const String &err) {
-  String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:560px;margin:1em auto;padding:0 1em}label{display:block;margin:.6em 0}input,select{padding:.5em;font-size:1em;width:100%;box-sizing:border-box}input[type=checkbox]{width:auto}button,.btn{padding:.7em 1.3em;font-size:1em;border:0;border-radius:6px;background:#06c;color:#fff;text-decoration:none;display:inline-block}.g{background:#888}.e{color:#b00}.ok{color:#070}small{color:#555}</style></head><body><h2>Flyover Wall setup</h2>");
+  String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:560px;margin:1em auto;padding:0 1em}label{display:block;margin:.6em 0}input,select{padding:.5em;font-size:1em;width:100%;box-sizing:border-box}input[type=checkbox]{width:auto}button,.btn{padding:.7em 1.3em;font-size:1em;border:0;border-radius:6px;background:#06c;color:#fff;text-decoration:none;display:inline-block}.g{background:#888}.e{color:#b00}.ok{color:#070}small{color:#555}</style></head><body><h2>FlyoverWall setup</h2>");
   h += "<p><small>Step " + String(s) + " of 9</small></p><progress value='" + String(s) + "' max='9' style='width:100%'></progress>";
   if (err.length()) h += "<p class='e'>" + esc(err) + "</p>";
   h += "<form method='POST' action='/setup/save'><input type='hidden' name='s' value='" + String(s) + "'>";
   if (s == 1) {
-    h += F("<h3>Your display hardware</h3><p>Tell Flyover Wall what you built. Everything else depends on this.</p><p><small>Not sure? <a href='/hwtest'>Test the panels</a> shows a numbered pattern on each one. Come back to this page afterward.</small></p>");
+    h += F("<h3>Your display hardware</h3><p>Tell FlyoverWall what you built. Everything else depends on this.</p><p><small>Not sure? <a href='/hwtest'>Test the panels</a> shows a numbered pattern on each one. Come back to this page afterward.</small></p>");
     if (flipActive) {
       String cur = String(cfg.shield), oth = String(cfg.shield == 2 ? 1 : 2);
       h += "<div style='background:#fff3cd;padding:.7em;border-radius:6px;margin:.6em 0'><b>Can you read the setup screen on the sign?</b><br>The sign is using adapter board <b>V" + cur + ".x</b> right now. It switches to the other version every 45 seconds until you answer.<div style='margin-top:.6em'>"
@@ -6125,7 +6126,7 @@ String obPage(int s, const String &err) {
     h += card(3, "Tracked flights only", "Follow the specific flights you add on the Track page. Needs a FlightAware key, not an OpenSky account.");
     h += F("<p><small>Sports, stocks and airport weather are set up two steps from now.</small></p>");
   } else if (s == 5) {
-    h += F("<h3>Your data accounts</h3><p>Flyover Wall uses your own free accounts. Nothing works until you accept each service's terms.</p>");
+    h += F("<h3>Your data accounts</h3><p>FlyoverWall uses your own free accounts. Nothing works until you accept each service's terms.</p>");
     h += "<div style='border:1px solid #ccc;border-radius:6px;padding:.6em 1em'><b>OpenSky Network</b> (required for planes, not needed for an information board only: finds the planes)<br><small>Create a free account at opensky-network.org and an API client on its account page.</small>"
          "<label>Client ID<input name='osid' value='" + esc(cfg.osId) + "' autocomplete='off'></label>"
          "<label>Client secret<input type='password' name='ossec' placeholder='" + String(cfg.osSecret.length() ? "(saved, leave blank to keep)" : "") + "' autocomplete='off'></label>"
@@ -6290,7 +6291,7 @@ void setupWeb() {
     String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:560px;margin:1em auto;padding:0 1em}input{padding:.4em;font-size:1em;width:100%}button{padding:.6em 1.2em;font-size:1em;margin-top:.6em}</style></head><body><h2>Password and reset</h2>");
     if (server.hasArg("err")) h += "<p style='color:#b00'>" + esc(server.arg("err")) + "</p>";
     if (server.hasArg("ok")) h += F("<p style='color:#070'>Password changed. Sign in again with the new one.</p>");
-    h += F("<form method='POST' action='/password'><h3>Change password</h3><p>Used for these pages, Arduino IDE uploads and the Flyover Wall setup Wi-Fi. At least 8 characters.</p>"
+    h += F("<form method='POST' action='/password'><h3>Change password</h3><p>Used for these pages, Arduino IDE uploads and the FlyoverWall setup Wi-Fi. At least 8 characters.</p>"
            "<label>New password<input type='password' name='np' autocomplete='new-password'></label>"
            "<label>Again<input type='password' name='np2' autocomplete='new-password'></label><button type='submit'>Change password</button></form>"
            "<h3>If you forget it</h3><p>Switch the board off and on <b>5 times in a row</b>, each time letting it run for about 3 seconds (but under 10 seconds). On the fifth start the password goes back to <b>password</b>. Your other settings stay.</p>"
@@ -6338,8 +6339,8 @@ void setupWeb() {
   });
   server.on("/about", HTTP_GET, []() {
     if (!checkAuth()) return server.requestAuthentication();
-    String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:640px;margin:1em auto;padding:0 1em}li{margin:.3em 0}</style></head><body><h2>About Flyover Wall</h2><p>Version " FW_VERSION ". Home: <a href='https://flyoverwall.com'>flyoverwall.com</a>. Flyover Wall shows live aircraft near you on an LED panel. It is not affiliated with or endorsed by FlightAware, the OpenSky Network, any airline, or any other flight-display product. Airline names and logos belong to their owners; this product ships without logos, and any you load are your own responsibility.</p>"
-           "<h3>What you need, and what stays off</h3><p>Flyover Wall ships with no data and no keys. Everything below is off until you accept its terms on the <a href='/terms'>Terms page</a>. Keys are stored on this board only.</p><table style='border-collapse:collapse;width:100%;font-size:.92em'><tr><th align=left>Feature</th><th align=left>Service</th><th align=left>Your own</th></tr><tr><td>Planes</td><td>OpenSky Network</td><td>free account and API client</td></tr><tr><td>Routes, airline, aircraft, tracked flights</td><td>FlightAware AeroAPI</td><td>API key (may cost money)</td></tr><tr><td>Find location by map, address or ZIP</td><td>OpenStreetMap, Zippopotam.us</td><td>nothing</td></tr><tr><td>Weather beside the clock</td><td>Open-Meteo</td><td>nothing</td></tr><tr><td>Sports scores</td><td>ESPN and MLB public feeds</td><td>nothing</td></tr><tr><td>Stock quotes</td><td>Twelve Data</td><td>free API key</td></tr><tr><td>Airport weather</td><td>NOAA Aviation Weather Center</td><td>nothing</td></tr></table><p><small>Their terms apply to your use, including any limits on commercial use.</small></p>"
+    String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:640px;margin:1em auto;padding:0 1em}li{margin:.3em 0}</style></head><body><h2>About FlyoverWall</h2><p>Version " FW_VERSION ". Home: <a href='https://flyoverwall.com'>flyoverwall.com</a>. FlyoverWall shows live aircraft near you on an LED panel. It is not affiliated with or endorsed by FlightAware, the OpenSky Network, any airline, or any other flight-display product. Airline names and logos belong to their owners; this product ships without logos, and any you load are your own responsibility.</p>"
+           "<h3>What you need, and what stays off</h3><p>FlyoverWall ships with no data and no keys. Everything below is off until you accept its terms on the <a href='/terms'>Terms page</a>. Keys are stored on this board only.</p><table style='border-collapse:collapse;width:100%;font-size:.92em'><tr><th align=left>Feature</th><th align=left>Service</th><th align=left>Your own</th></tr><tr><td>Planes</td><td>OpenSky Network</td><td>free account and API client</td></tr><tr><td>Routes, airline, aircraft, tracked flights</td><td>FlightAware AeroAPI</td><td>API key (may cost money)</td></tr><tr><td>Find location by map, address or ZIP</td><td>OpenStreetMap, Zippopotam.us</td><td>nothing</td></tr><tr><td>Weather beside the clock</td><td>Open-Meteo</td><td>nothing</td></tr><tr><td>Sports scores</td><td>ESPN and MLB public feeds</td><td>nothing</td></tr><tr><td>Stock quotes</td><td>Twelve Data</td><td>free API key</td></tr><tr><td>Airport weather</td><td>NOAA Aviation Weather Center</td><td>nothing</td></tr></table><p><small>Their terms apply to your use, including any limits on commercial use.</small></p>"
            "<h3>Open-source components</h3><ul>"
            "<li>ESP32-HUB75-MatrixPanel-I2S-DMA (display driver)</li>"
            "<li>Adafruit GFX Library (BSD license), copyright Adafruit Industries</li>"
@@ -6355,14 +6356,14 @@ void setupWeb() {
            "<li>Aviation weather (optional): METAR, TAF and airport data from NOAA's <a href='https://aviationweather.gov/'>Aviation Weather Center</a> (US government data). For interest only, not for flight planning</li>"
            "<li>Aircraft positions: The OpenSky Network</li>"
            "<li>Flight status and routes: FlightAware AeroAPI</li></ul>"
-           "<h3>Original work</h3><p>The firmware, setup pages, screens, clock font and layouts are original work, &copy; 2026 Shane Curd, free software under the GNU General Public License version 3 or later, with no warranty. Home: flyoverwall.com. Source code: github.com/ShaneOPX/flyover-wall. The Flyover Wall name and logo are not covered by that license.</p><h3>Trademarks and affiliation</h3><p>Airline names, team names, league names, ticker symbols and logos belong to their owners and appear only to identify them. No airline logos come with this product; you add your own. Not for flight planning or any safety use.</p><h3>License texts</h3><p>Full license texts are in the LICENSES file that came with this product.</p>"
+           "<h3>Original work</h3><p>The firmware, setup pages, screens, clock font and layouts are original work, &copy; 2026 Shane Curd, free software under the GNU General Public License version 3 or later, with no warranty. Home: flyoverwall.com. Source code: github.com/ShaneOPX/flyover-wall. The FlyoverWall name and logo are not covered by that license.</p><h3>Trademarks and affiliation</h3><p>Airline names, team names, league names, ticker symbols and logos belong to their owners and appear only to identify them. No airline logos come with this product; you add your own. Not for flight planning or any safety use.</p><h3>License texts</h3><p>Full license texts are in the LICENSES file that came with this product.</p>"
            "<p><a href='/settings'>Settings</a></p>" FW_FOOT "</body></html>");
     sendNavPage(h.c_str());
   });
   server.on("/terms", HTTP_GET, []() {
     if (!checkAuth()) return server.requestAuthentication();
     String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:640px;margin:1em auto;padding:0 1em}.b{border:1px solid #ccc;border-radius:6px;padding:.6em 1em;margin:.8em 0}button{padding:.6em 1.2em;font-size:1em}summary{cursor:pointer;color:#06c;margin:.3em 0}h3{margin:1.2em 0 .2em}</style></head><body><h2>Online services and their terms</h2>"
-           "<p>Flyover Wall includes no data service of its own. It connects to the services below with <b>your own</b> account or your own browser, and their terms are between you and them. <b>Tick only the services you will use.</b> Each one stays off until you tick it and press Save, and you can read what you are agreeing to first.</p>"
+           "<p>FlyoverWall includes no data service of its own. It connects to the services below with <b>your own</b> account or your own browser, and their terms are between you and them. <b>Tick only the services you will use.</b> Each one stays off until you tick it and press Save, and you can read what you are agreeing to first.</p>"
            "<form method='POST' action='/terms'>");
     { String on; const char *nm[] = {"OpenSky", "FlightAware", "Maps and ZIP", "Open-Meteo weather", "Sports", "Stocks", "Airport weather"}; for (int i = 0; i < 7; i++) if (cfg.terms & (1 << i)) { if (on.length()) on += ", "; on += nm[i]; } h += String("<p style='background:#eef6ee;padding:.5em;border-radius:6px'><b>Accepted now:</b> ") + (on.length() ? on : String("nothing yet")) + "</p>"; }
     h += F("<h3>For planes</h3><p><small>Needed for Planes overhead, and for the information board when planes interrupt it. An information board only needs none of these.</small></p>");
@@ -6778,7 +6779,7 @@ void setupWeb() {
   });
   server.on("/log", HTTP_GET, []() {
     if (!checkAuth()) return server.requestAuthentication();
-    String h = F("<html><head><meta http-equiv='refresh' content='5'><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='font-family:monospace;font-size:13px'><h3>Flyover Wall log v" FW_VERSION "</h3>");
+    String h = F("<html><head><meta http-equiv='refresh' content='5'><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='font-family:monospace;font-size:13px'><h3>FlyoverWall log v" FW_VERSION "</h3>");
     h += usageHtml(); h += "<pre>";
     for (int i = 0; i < logCount; i++) {
       String l = logLine(i); l.replace("&", "&amp;"); l.replace("<", "&lt;"); l.replace(">", "&gt;");
@@ -6789,7 +6790,7 @@ void setupWeb() {
   });
   server.on("/log.txt", HTTP_GET, []() {                 // download the whole log as a text file
     if (!checkAuth()) return server.requestAuthentication();
-    String t = "Flyover Wall log v" FW_VERSION "  (up " + String(millis() / 1000) + " s, newest first)\n";
+    String t = "FlyoverWall log v" FW_VERSION "  (up " + String(millis() / 1000) + " s, newest first)\n";
     for (int i = 0; i < logCount; i++) { t += logLine(i); t += "\n"; }
     server.sendHeader("Content-Disposition", "attachment; filename=flyoverwall-log.txt");
     server.send(200, "text/plain", t);
@@ -6846,7 +6847,7 @@ void startServices() {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  dbg("flyoverwall.com  Flyover Wall screens " FW_VERSION "  (c) 2026 Shane Curd, shaneonthemoon.com  GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall\n");
+  dbg("flyoverwall.com  FlyoverWall screens " FW_VERSION "  (c) 2026 Shane Curd, shaneonthemoon.com  GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall\n");
   loadCfg(); spParseTeams(); spParseSyms(); avParseIds();
   dataLoad();
   missLoad();
