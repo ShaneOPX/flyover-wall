@@ -19,12 +19,12 @@ When you publish a part (a release, a model page or a file listing), start its d
 
 ## Parts available now
 
-| Part | Folder | File |
-| --- | --- | --- |
-| Board plate | `board-plate/` | `FlyoverWall_BoardPlate.stl` |
-| Flat foot | `foot-flat/` | `FlyoverWall_Foot_Flat.stl` |
-| Foot, small | `foot-small/` | `FlyoverWall_Foot_Small.stl` |
-| Panel bracket, 2 panels | `panel-bracket-2panel/` | `FlyoverWall_PanelBracket_2Panel.stl` |
-| Panel bracket, 4 panels | `panel-bracket-4panel/` | `FlyoverWall_PanelBracket_4Panel.stl` |
+| Label | Part | Folder | File |
+| --- | --- | --- | --- |
+| A | Board plate | `board-plate/` | `FlyoverWall_BoardPlate.stl` |
+| B | Flat foot | `foot-flat/` | `FlyoverWall_Foot_Flat.stl` |
+| C | Foot, small | `foot-small/` | `FlyoverWall_Foot_Small.stl` |
+| D | Panel bracket, 2 panels | `panel-bracket-2panel/` | `FlyoverWall_PanelBracket_2Panel.stl` |
+| E | Panel bracket, 4 panels | `panel-bracket-4panel/` | `FlyoverWall_PanelBracket_4Panel.stl` |
 
-All five are STL only and were printed and fit-checked on Waveshare panels. Each folder's README repeats the notice above.
+Print settings for all five: matte PLA, 0.008 in (0.2 mm) layer height, 15% infill. Each folder has a labeled drawing with inch (mm) sizes and an orientation marker. All five are STL only and were printed and fit-checked on Waveshare panels. Each folder's README repeats the notice above.

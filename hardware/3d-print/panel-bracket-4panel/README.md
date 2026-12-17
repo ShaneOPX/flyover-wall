@@ -8,9 +8,12 @@ Cross-shaped bracket that ties 4 panels together at their shared corner. 8 screw
 
 - **File:** `FlyoverWall_PanelBracket_4Panel.stl`
 - **Overall size of the STL as exported:** 3.89 x 3.89 x 0.31 in (98.8 x 98.8 x 8.0 mm)
-- **Orientation:** as exported, +Z is up and the flat side is the print bed.
+- **Part label:** E (see the drawing).
+- **Orientation:** as exported, +Z is up (shown on the drawing).
 - **Panel it was designed for:** Waveshare, 2.5 mm (0.098 in) pitch, 64 x 64 pixels.
-- **Status:** printed and fit-checked on Waveshare panels by the designer. Print settings and a labeled drawing are not published yet. Contributions welcome (see CONTRIBUTING.md).
+- **Status:** printed and fit-checked on Waveshare panels by the designer.
+- **Print settings:** matte PLA, 0.008 in (0.2 mm) layer height, 15% infill.
+- **Drawing:** ![Part E drawing](FlyoverWall_PanelBracket_4Panel_drawing.png)
 - **License:** CERN-OHL-S-2.0 (see `../../LICENSE-CERN-OHL-S-2.0.txt`).
 
 Copyright (c) 2026 Shane Curd, shaneonthemoon.com. Project home: flyoverwall.com
