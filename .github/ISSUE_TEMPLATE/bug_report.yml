@@ -1,0 +1,61 @@
+name: Bug report
+description: Something on the sign or the setup pages does not work as it should
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping. Please do not paste API keys, passwords or your Wi-Fi password. Remove them from any log first.
+  - type: input
+    id: version
+    attributes:
+      label: Firmware version
+      description: Shown in the footer of every setup page and on the System page, for example 20261217l or 20261217l-S3.
+    validations:
+      required: true
+  - type: dropdown
+    id: board
+    attributes:
+      label: Controller board
+      options: ["ESP32 Dev Module (original ESP32)", "ESP32-S3-DevKitC-1", "Something else (describe below)"]
+    validations:
+      required: true
+  - type: dropdown
+    id: shield
+    attributes:
+      label: SeenGreat adapter board version
+      options: ["V1.x", "V2.x", "Not sure", "Not using one"]
+  - type: dropdown
+    id: panels
+    attributes:
+      label: Panels
+      options: ["2 panels (128 x 64)", "3 panels (192 x 64)", "4 panels (256 x 64)", "6 panels (192 x 128)", "Something else"]
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Sign mode
+      options: ["Planes overhead", "Information board only", "Information board, planes interrupt", "Tracked flights only", "Not sure"]
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      placeholder: "1. Open Settings, tab 2. 2. Pick ... 3. Save."
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt
+      description: From the Log page (/log) on the sign. Remove any keys or passwords first.
+      render: text
+  - type: textarea
+    id: extra
+    attributes:
+      label: Photos or screenshots
+      description: Drag images in here. A photo of the sign helps with display problems.

@@ -1,0 +1,9 @@
+title: "[Build] "
+body:
+  - type: textarea
+    id: build
+    attributes:
+      label: Tell us about your build
+      description: Panels, board, case, where it hangs. Photos welcome. Please do not show keys or passwords on screen.
+    validations:
+      required: true

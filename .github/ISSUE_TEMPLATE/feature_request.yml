@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a specific improvement
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: For open-ended ideas or "would it be possible to..." questions, start a discussion in Ideas first. If others like it, it can become an issue.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like the sign to do?
+    validations:
+      required: true
+  - type: dropdown
+    id: boards
+    attributes:
+      label: Which boards matter to you?
+      multiple: true
+      options: ["ESP32", "ESP32-S3", "Both"]
+  - type: textarea
+    id: alt
+    attributes:
+      label: Anything you tried instead?

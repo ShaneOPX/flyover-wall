@@ -1,0 +1,8 @@
+title: "[Idea] "
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would make the sign better for you?
+    validations:
+      required: true

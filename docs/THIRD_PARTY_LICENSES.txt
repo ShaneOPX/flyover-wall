@@ -1,0 +1,194 @@
+FLYOVER WALL - THIRD-PARTY NOTICES AND LICENSES (draft, 20261217i)
+Copyright (c) 2026 Shane Curd, shaneonthemoon.com. Project home: flyoverwall.com.
+The Flyover Wall firmware is free software under the GNU General Public License, version 3 or later (SPDX: GPL-3.0-or-later), with no warranty.
+Source code, the full GPL text (file LICENSE) and the hardware licenses: https://github.com/ShaneOPX/flyover-wall
+The Flyover Wall name and logo are not covered by that license (see TRADEMARKS.md in the repository).
+Verify each license against the exact library version you ship, and add the full license text from each project before release.
+
+HOW THIS FILE IS ORGANIZED
+ 1. Software inside the firmware
+ 2. Fonts
+ 3. Code that runs in your browser
+ 4. Online services and data (all off until the owner accepts the terms on the sign's Terms page)
+ 5. What is NOT included
+ 6. Trademarks and affiliation
+ 7. Original code in this product
+ 8. How the terms gate works
+ 9. Pre-release checklist
+10. Full license texts (SIL Open Font License)
+
+1. SOFTWARE INSIDE THE FIRMWARE
+- ESP32-HUB75-MatrixPanel-I2S-DMA (mrcodetastic / Faptastic) - display driver. Check the repo's LICENSE file.
+- Adafruit GFX Library (Adafruit Industries) - BSD license. Keep the copyright notice and license text. Its bundled FreeSans, FreeMono and FreeSerif fonts (GNU FreeFont, GPL with a font exception) are NOT used in this firmware.
+- ArduinoJson (Benoit Blanchon) - MIT license. Keep the copyright notice and license text.
+- Arduino core for ESP32 / ESP-IDF (Espressif) - mixed licenses including LGPL 2.1 and Apache 2.0. LGPL needs the notice, a way for buyers to get the corresponding source, and the ability to re-flash the board with a modified library. The Wire (I2C) library, WiFi, HTTPClient, WebServer, Preferences and ArduinoOTA come with this core.
+
+2. FONTS
+- City-name fonts: bitmap fonts converted from Liberation Sans Bold, Liberation Sans, Liberation Mono Bold and Liberation Serif Bold. Digitized data copyright (c) 2010 Google Corporation with Reserved Font Arimo, Tinos and Cousine. Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation. SIL Open Font License 1.1 (full text in section 10). The converted font data stays under that license; the rest of the firmware is not covered by it. The converted fonts are named FW Sans, FW Mono and FW Serif and do not use the reserved name.
+- Small clock-screen font (FWTiny): drawn by Shane Curd for this product, same license as the firmware.
+
+3. CODE THAT RUNS IN YOUR BROWSER (location page)
+- Leaflet 1.9.4 (BSD 2-Clause), copyright Volodymyr Agafonkin and contributors, loaded from cdn.jsdelivr.net.
+
+4. ONLINE SERVICES AND DATA
+Each service below is off until the owner ticks it on the Terms page. Each customer uses their own account or key; none of the author's keys or passwords is included.
+  Feature                        Service                               Owner needs        Notes
+  Planes                         The OpenSky Network                   free account       Free access is non-commercial. Sell with their agreement, or let each customer use their own account.
+  Routes, aircraft, tracking     FlightAware AeroAPI                   API key            Each customer uses their own key under FlightAware's terms, or you sign a commercial agreement. Lookups may cost money.
+  Map, address, ZIP (browser)    OpenStreetMap (ODbL), Nominatim,      nothing            Attribution required; tile and Nominatim usage policies limit heavy or commercial use. A paid tile provider is safer for a product.
+                                 Zippopotam.us
+  Weather beside the clock       Open-Meteo.com (CC BY 4.0)            nothing            Free for non-commercial use. Attribution: "Weather data by Open-Meteo.com". https://open-meteo.com/en/terms
+  Sports scores                  ESPN public feed (site.api.espn.com)  nothing            Unofficial and undocumented; Disney's terms of use (https://disneytermsofuse.com/) allow personal, non-commercial use only. Can change or stop at any time.
+                                 MLB Stats API (statsapi.mlb.com)                         Unofficial; every reply carries a notice (http://gdx.mlb.com/components/copyright.txt) that allows only individual, non-commercial, non-bulk use.
+  Stock quotes                   Twelve Data (twelvedata.com)          free API key       The free Basic plan is for individuals and is not licensed for commercial use (https://twelvedata.com/terms).
+  Airport weather                NOAA Aviation Weather Center          nothing            US government data (https://aviationweather.gov/data/api/). For interest only, never for flight planning or navigation. Can change or be unavailable.
+Before selling units with the sports, stock, weather or OpenSky sources enabled, get written permission or a commercial agreement from each provider, or switch to a licensed data source.
+
+5. WHAT IS NOT INCLUDED
+- Airline logos (trademarks of their owners). Customers load their own.
+- Team logos and marks. Sports screens use team abbreviations and colors only.
+- No API keys or passwords of the author.
+
+6. TRADEMARKS AND AFFILIATION
+- "Flyover Wall" needs a trademark search and clearance.
+- Not affiliated with or endorsed by FlightAware, OpenSky, NOAA, ESPN, Disney, MLB or any league or team, Twelve Data, Open-Meteo, any airline, or theflightwall.com.
+- Team names, abbreviations, colors, airline names and ticker symbols belong to their owners and appear only to identify them.
+
+7. ORIGINAL CODE IN THIS PRODUCT
+Written for this product by Shane Curd, no code copied from another flight display's source as far as this project's files show: the firmware as a whole, the web pages (Settings, setup wizard, Terms, About, System, logos, filters, tracking, log), the clock and screensaver screens, the sports, stock and airport weather screens (including the sunrise and sunset calculation, which uses the public NOAA sunrise equation), the information board modes, the panel test pattern, the light sensor code (talks to the VEML7700 and BH1750 through the Arduino Wire library; the VEML7700 correction formula is from the manufacturer's public application note), the missing-logo list, the time server and time zone settings (IANA tz names and rules, public domain), the Wi-Fi data counter and the key list. These add no third-party component. Counters, choices and keys are stored on the board only; nothing is sent anywhere except to the services above, at your request.
+The product copyright and license notice is in the code header, the log banner and the footer of every web page. This original code is licensed GPL-3.0-or-later; the third-party parts above keep their own licenses, which are compatible with it (permissive MIT/BSD/Apache-2.0 and LGPL-2.1 code, SIL OFL fonts). If you ship a sign, give each buyer the source or a written offer for it (the repository link above), and do not lock the board so it cannot be re-flashed with the buyer's own build.
+
+8. HOW THE TERMS GATE WORKS
+The firmware keeps each online service off until the owner ticks and saves it on /terms (or in setup steps 5 and 6). The choice and date are stored on the board. This records that the owner accepted; it does not replace the services' own agreements, and some services may need an agreement with you as the seller. Confirm the terms links are still current before release.
+
+9. PRE-RELEASE CHECKLIST
+1. Confirm the source of every starting file and its license.
+2. Decide on the plane icon with a lawyer.
+3. Replace TLS "accept any certificate" with real certificate checks.
+4. Per-unit password or forced change on first sign-in (the setup wizard asks for it).
+5. Add full license texts; have an IP attorney review.
+6. Get commercial permission or licensed data for every online service you switch on in a product you sell.
+
+BUILD NOTE (20261217i)
+This build reorganizes the Settings page into tabs (Start, Planes, Display, Screens, Network and keys, with a Show advanced switch), adds the information board sign modes and a nine-step setup wizard, and regroups the Terms and About pages. Original code only; no new third-party component.
+
+10. FULL LICENSE TEXTS
+LIBERATION FONTS - SIL OPEN FONT LICENSE (copied from the Liberation fonts package)
+Copyright (c) 2010 Google Corporation with Reserved Font Arimo, Tinos and Cousine.
+Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation.
+
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+
+PREAMBLE The goals of the Open Font License (OFL) are to stimulate
+worldwide development of collaborative font projects, to support the font
+creation efforts of academic and linguistic communities, and to provide
+a free and open framework in which fonts may be shared and improved in
+partnership with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves.
+The fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works.  The fonts and derivatives,
+however, cannot be released under any other type of license.  The
+requirement for fonts to remain under this license does not apply to
+any document created using the fonts or their derivatives.
+
+
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such.
+This may include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components
+as distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting ? in part or in whole ?
+any of the components of the Original Version, by changing formats or
+by porting the Font Software to a new environment.
+
+"Author" refers to any designer, engineer, programmer, technical writer
+or other person who contributed to the Font Software.
+
+
+PERMISSION & CONDITIONS
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,in
+   Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+   redistributed and/or sold with any software, provided that each copy
+   contains the above copyright notice and this license. These can be
+   included either as stand-alone text files, human-readable headers or
+   in the appropriate machine-readable metadata fields within text or
+   binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+   Name(s) unless explicit written permission is granted by the
+   corresponding Copyright Holder. This restriction only applies to the
+   primary font name as presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+   Software shall not be used to promote, endorse or advertise any
+   Modified Version, except to acknowledge the contribution(s) of the
+   Copyright Holder(s) and the Author(s) or with their explicit written
+   permission.
+
+5) The Font Software, modified or unmodified, in part or in whole, must
+   be distributed entirely under this license, and must not be distributed
+   under any other license. The requirement for fonts to remain under
+   this license does not apply to any document created using the Font
+   Software.
+
+
+
+TERMINATION
+This license becomes null and void if any of the above conditions are not met.
+
+
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT.  IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
+DEALINGS IN THE FONT SOFTWARE.
+
+
+Files: debian/*
+Copyright:
+2008 Alan Baghumian <alan@technotux.org>
+2008-2018 Holger Levsen <holger@debian.org>
+2009-2012 Christian Perrier <bubulle@debian.org>
+2011-2023 Fabian Greffrath <fabian@debian.org>
+2018 Rene Engelhard <rene@debian.org>
+License: GPL-2+
+This package is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This package is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program. If not, see <https://www.gnu.org/licenses/>
+
+On Debian systems, the complete text of the GNU General
+Public License version 2 can be found in "/usr/share/common-licenses/GPL-2".

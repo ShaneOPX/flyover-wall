@@ -1,0 +1,9 @@
+# Never commit keys, passwords or build output
+*.bin
+*.elf
+*.map
+build/
+.DS_Store
+secrets.h
+*.env
+.env

@@ -1,0 +1,12 @@
+- {name: bug, color: d73a4a, description: Something is not working}
+- {name: enhancement, color: a2eeef, description: New feature or request}
+- {name: needs-triage, color: fbca04, description: Not looked at yet}
+- {name: question, color: d876e3, description: Better asked in Discussions}
+- {name: hardware, color: 5319e7, description: Panels, wiring, boards, 3D prints}
+- {name: esp32, color: 0e8a16, description: Original ESP32 build}
+- {name: esp32-s3, color: 0e8a16, description: ESP32-S3 build (4 and 6 panel signs)}
+- {name: settings-ui, color: 1d76db, description: Setup wizard and Settings pages}
+- {name: data-source, color: bfd4f2, description: OpenSky, FlightAware, NOAA, ESPN, MLB, Twelve Data, Open-Meteo}
+- {name: good first issue, color: 7057ff, description: Good for newcomers}
+- {name: help wanted, color: 008672, description: Extra hands welcome}
+- {name: wontfix, color: ffffff, description: Will not be worked on}

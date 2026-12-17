@@ -1,0 +1,7 @@
+# Shows a Sponsor button on the repository.
+# GitHub Sponsors: uncomment after you finish enrolling at github.com/sponsors (it is not live until approved).
+# github: [ShaneOPX]
+custom:
+  - "https://www.paypal.com/donate/?hosted_button_id=AGX9G272DMXKW"
+  # Venmo has no built-in slot. Add your profile link here when you have it, for example:
+  # - "https://venmo.com/u/YOUR_VENMO_NAME"

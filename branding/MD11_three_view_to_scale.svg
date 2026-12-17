@@ -1,0 +1,120 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1500 940" width="1500" height="940" font-family="DejaVu Sans,Arial,sans-serif">
+<rect width="1500" height="940" fill="#fff"/>
+<style>.t{font-size:13px;fill:#0B2545}.b{font-size:14px;font-weight:700;fill:#0B2545}.e{font-size:11px;fill:#7a4a00}.dim{stroke:#0B2545;stroke-width:1;fill:none}.ld{stroke:#555;stroke-width:.8;fill:none}.o{stroke:#0B2545;stroke-width:1.4;fill:#e8eef5;stroke-linejoin:round}.g{stroke:#0B2545;stroke-width:1.4;fill:#FFD27A}.bub{fill:#fff;stroke:#0B2545;stroke-width:1.2}.bt{font-size:12px;font-weight:700;fill:#0B2545;text-anchor:middle}</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0B2545"/></marker></defs>
+<text x="40" y="38" class="b" style="font-size:20px">McDonnell Douglas MD-11: three views drawn to scale (scale 9 px per meter, 2.74 px per foot)</text>
+<text x="40" y="58" class="t">Published: length, span, height, fuselage diameter, wing area. Marked ~ are estimates (see notes). Landing gear omitted. Imperial first, metric in parentheses.</text>
+<text x="360" y="98" class="b" text-anchor="middle">TOP VIEW</text>
+<path d="M335.7 322.5 L127.5 466.4 L127.5 485.3 L335.7 421.5 Z" class="o"/>
+<path d="M351.0 574.5 L279.9 624.3 L279.9 640.5 L351.0 619.5 Z" class="o"/>
+<path d="M384.3 322.5 L592.5 466.4 L592.5 485.3 L384.3 421.5 Z" class="o"/>
+<path d="M369.0 574.5 L440.1 624.3 L440.1 640.5 L369.0 619.5 Z" class="o"/>
+<path d="M360.0 120.0 L350.6 124.5 L346.9 129.0 L344.3 133.5 L342.1 138.0 L340.4 142.5 L338.9 147.0 L337.7 151.5 L336.6 156.0 L335.7 160.5 L335.0 165.0 L334.3 169.5 L333.9 174.0 L333.5 178.5 L333.2 183.0 L333.0 187.5 L333.0 192.0 L333.0 196.5 L333.0 201.0 L333.0 205.5 L333.0 210.0 L333.0 214.5 L333.0 219.0 L333.0 223.5 L333.0 228.0 L333.0 232.5 L333.0 237.0 L333.0 241.5 L333.0 246.0 L333.0 250.5 L333.0 255.0 L333.0 259.5 L333.0 264.0 L333.0 268.5 L333.0 273.0 L333.0 277.5 L333.0 282.0 L333.0 286.5 L333.0 291.0 L333.0 295.5 L333.0 300.0 L333.0 304.5 L333.0 309.0 L333.0 313.5 L333.0 318.0 L333.0 322.5 L333.0 327.0 L333.0 331.5 L333.0 336.0 L333.0 340.5 L333.0 345.0 L333.0 349.5 L333.0 354.0 L333.0 358.5 L333.0 363.0 L333.0 367.5 L333.0 372.0 L333.0 376.5 L333.0 381.0 L333.0 385.5 L333.0 390.0 L333.0 394.5 L333.0 399.0 L333.0 403.5 L333.0 408.0 L333.0 412.5 L333.0 417.0 L333.0 421.5 L333.0 426.0 L333.0 430.5 L333.0 435.0 L333.0 439.5 L333.0 444.0 L333.0 448.5 L333.0 453.0 L333.0 457.5 L333.0 462.0 L333.0 466.5 L333.0 471.0 L333.0 475.5 L333.0 480.0 L333.0 484.5 L333.0 489.0 L333.0 493.5 L333.0 498.0 L333.0 502.5 L333.0 507.0 L333.0 511.5 L333.0 516.0 L333.0 520.5 L333.0 525.0 L333.0 529.5 L333.0 534.0 L333.1 538.5 L333.4 543.0 L333.7 547.5 L334.2 552.0 L334.6 556.5 L335.2 561.0 L335.7 565.5 L336.3 570.0 L337.0 574.5 L337.6 579.0 L338.4 583.5 L339.1 588.0 L339.9 592.5 L340.7 597.0 L341.5 601.5 L342.3 606.0 L343.2 610.5 L344.1 615.0 L345.0 619.5 L345.9 624.0 L346.9 628.5 L347.9 633.0 L348.9 637.5 L349.9 642.0 L350.9 646.5 L352.0 651.0 L353.0 655.5 L354.1 660.0 L355.2 664.5 L356.4 669.0 L363.6 669.0 L364.8 664.5 L365.9 660.0 L367.0 655.5 L368.0 651.0 L369.1 646.5 L370.1 642.0 L371.1 637.5 L372.1 633.0 L373.1 628.5 L374.1 624.0 L375.0 619.5 L375.9 615.0 L376.8 610.5 L377.7 606.0 L378.5 601.5 L379.3 597.0 L380.1 592.5 L380.9 588.0 L381.6 583.5 L382.4 579.0 L383.0 574.5 L383.7 570.0 L384.3 565.5 L384.8 561.0 L385.4 556.5 L385.8 552.0 L386.3 547.5 L386.6 543.0 L386.9 538.5 L387.0 534.0 L387.0 529.5 L387.0 525.0 L387.0 520.5 L387.0 516.0 L387.0 511.5 L387.0 507.0 L387.0 502.5 L387.0 498.0 L387.0 493.5 L387.0 489.0 L387.0 484.5 L387.0 480.0 L387.0 475.5 L387.0 471.0 L387.0 466.5 L387.0 462.0 L387.0 457.5 L387.0 453.0 L387.0 448.5 L387.0 444.0 L387.0 439.5 L387.0 435.0 L387.0 430.5 L387.0 426.0 L387.0 421.5 L387.0 417.0 L387.0 412.5 L387.0 408.0 L387.0 403.5 L387.0 399.0 L387.0 394.5 L387.0 390.0 L387.0 385.5 L387.0 381.0 L387.0 376.5 L387.0 372.0 L387.0 367.5 L387.0 363.0 L387.0 358.5 L387.0 354.0 L387.0 349.5 L387.0 345.0 L387.0 340.5 L387.0 336.0 L387.0 331.5 L387.0 327.0 L387.0 322.5 L387.0 318.0 L387.0 313.5 L387.0 309.0 L387.0 304.5 L387.0 300.0 L387.0 295.5 L387.0 291.0 L387.0 286.5 L387.0 282.0 L387.0 277.5 L387.0 273.0 L387.0 268.5 L387.0 264.0 L387.0 259.5 L387.0 255.0 L387.0 250.5 L387.0 246.0 L387.0 241.5 L387.0 237.0 L387.0 232.5 L387.0 228.0 L387.0 223.5 L387.0 219.0 L387.0 214.5 L387.0 210.0 L387.0 205.5 L387.0 201.0 L387.0 196.5 L387.0 192.0 L387.0 187.5 L386.8 183.0 L386.5 178.5 L386.1 174.0 L385.7 169.5 L385.0 165.0 L384.3 160.5 L383.4 156.0 L382.3 151.5 L381.1 147.0 L379.6 142.5 L377.9 138.0 L375.7 133.5 L373.1 129.0 L369.4 124.5 L360.0 120.0 Z" class="o"/>
+<rect x="347.9" y="516.0" width="24.3" height="72.0" rx="10" class="g"/>
+<rect x="253.3" y="351.8" width="24.3" height="45.0" rx="8" class="g"/>
+<rect x="442.4" y="351.8" width="24.3" height="45.0" rx="8" class="g"/>
+<rect x="125.5" y="471.8" width="4" height="13.5" fill="#0B2545"/>
+<rect x="590.5" y="471.8" width="4" height="13.5" fill="#0B2545"/>
+<circle cx="90" cy="300.0" r="10" class="bub"/><text x="90" y="304.0" class="bt">A</text>
+<line x1="100" y1="300.0" x2="336.0" y2="300.0" class="ld"/>
+<circle cx="530" cy="439.37822202597806" r="10" class="bub"/><text x="530" y="443.37822202597806" class="bt">B</text>
+<line x1="520" y1="439.37822202597806" x2="198.0" y2="444.02325344622085" class="ld"/>
+<circle cx="175" cy="278.7592446170654" r="10" class="bub"/><text x="175" y="282.7592446170654" class="bt">D</text>
+<line x1="185" y1="278.7592446170654" x2="265.5" y2="378.7592446170654" class="ld"/>
+<circle cx="390" cy="561.0" r="10" class="bub"/><text x="390" y="565.0" class="bt">E</text>
+<line x1="380" y1="561.0" x2="364" y2="561.0" class="ld"/>
+<circle cx="450" cy="634.0" r="10" class="bub"/><text x="450" y="638.0" class="bt">G</text>
+<line x1="440" y1="634.0" x2="414.0" y2="610.5" class="ld"/>
+<circle cx="382" cy="642.0" r="10" class="bub"/><text x="382" y="646.0" class="bt">F</text>
+<line x1="372" y1="642.0" x2="362" y2="633.0" class="ld"/>
+<circle cx="97.5138" cy="475.37822202597806" r="10" class="bub"/><text x="97.5138" y="479.37822202597806" class="bt">C</text>
+<line x1="107.5138" y1="475.37822202597806" x2="124.5138" y2="475.37822202597806" class="ld"/>
+<line x1="57.5138" y1="120" x2="57.5138" y2="670.916856" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text transform="translate(49.5138 395.458428) rotate(-90)" class="t" text-anchor="middle">Length 200 ft 10 in (61.21 m)</text>
+<line x1="127.5138" y1="704.916856" x2="592.4862" y2="704.916856" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="360.0" y="699.916856" class="t" text-anchor="middle">Wingspan 169 ft 6 in (51.66 m)</text>
+<line x1="332.993196" y1="246.0" x2="387.006804" y2="246.0" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="360.0" y="241.0" class="t" text-anchor="middle"></text>
+<text x="393.006804" y="250.0" class="t">Fuselage dia. 19 ft 8 in (6.00 m)</text>
+<g transform="translate(582.4862,110)"><line x1="0" y1="60" x2="0" y2="4" class="dim" marker-end="url(#a)"/><text x="10" y="12" class="t">FRONT (nose)</text><text x="10" y="64" class="t">BACK (tail)</text><text x="-120" y="36" class="t">LEFT of aircraft</text><text x="-120" y="52" class="t">is viewer left</text></g>
+<text x="1015.458428" y="119.79965599999997" class="b" text-anchor="middle">SIDE VIEW (aircraft left side)</text>
+<line x1="720" y1="330" x2="1310.916856" y2="330" stroke="#555" stroke-width="1.5"/><text x="1314.916856" y="334" class="t">ground</text>
+<path d="M1158.5 250.8 L1237.7 171.8 L1271.9 171.8 L1266.5 256.2 Z" class="o"/>
+<path d="M1194.5 262.5 L1244.3 258.9 L1260.5 258.9 L1239.5 262.5 Z" class="o"/>
+<path d="M740.0 277.8 L744.5 268.4 L749.0 264.7 L753.5 262.1 L758.0 259.9 L762.5 258.2 L767.0 256.7 L771.5 255.5 L776.0 254.4 L780.5 253.5 L785.0 252.8 L789.5 252.1 L794.0 251.7 L798.5 251.3 L803.0 251.0 L807.5 250.8 L812.0 250.8 L816.5 250.8 L821.0 250.8 L825.5 250.8 L830.0 250.8 L834.5 250.8 L839.0 250.8 L843.5 250.8 L848.0 250.8 L852.5 250.8 L857.0 250.8 L861.5 250.8 L866.0 250.8 L870.5 250.8 L875.0 250.8 L879.5 250.8 L884.0 250.8 L888.5 250.8 L893.0 250.8 L897.5 250.8 L902.0 250.8 L906.5 250.8 L911.0 250.8 L915.5 250.8 L920.0 250.8 L924.5 250.8 L929.0 250.8 L933.5 250.8 L938.0 250.8 L942.5 250.8 L947.0 250.8 L951.5 250.8 L956.0 250.8 L960.5 250.8 L965.0 250.8 L969.5 250.8 L974.0 250.8 L978.5 250.8 L983.0 250.8 L987.5 250.8 L992.0 250.8 L996.5 250.8 L1001.0 250.8 L1005.5 250.8 L1010.0 250.8 L1014.5 250.8 L1019.0 250.8 L1023.5 250.8 L1028.0 250.8 L1032.5 250.8 L1037.0 250.8 L1041.5 250.8 L1046.0 250.8 L1050.5 250.8 L1055.0 250.8 L1059.5 250.8 L1064.0 250.8 L1068.5 250.8 L1073.0 250.8 L1077.5 250.8 L1082.0 250.8 L1086.5 250.8 L1091.0 250.8 L1095.5 250.8 L1100.0 250.8 L1104.5 250.8 L1109.0 250.8 L1113.5 250.8 L1118.0 250.8 L1122.5 250.8 L1127.0 250.8 L1131.5 250.8 L1136.0 250.8 L1140.5 250.8 L1145.0 250.8 L1149.5 250.8 L1154.0 250.8 L1158.5 251.0 L1163.0 251.3 L1167.5 251.5 L1172.0 251.7 L1176.5 252.0 L1181.0 252.2 L1185.5 252.5 L1190.0 252.7 L1194.5 252.9 L1199.0 253.2 L1203.5 253.4 L1208.0 253.6 L1212.5 253.9 L1217.0 254.1 L1221.5 254.3 L1226.0 254.6 L1230.5 254.8 L1235.0 255.1 L1239.5 255.3 L1244.0 255.5 L1248.5 255.8 L1253.0 256.0 L1257.5 256.2 L1262.0 256.5 L1266.5 256.7 L1271.0 257.0 L1275.5 257.2 L1280.0 257.4 L1284.5 257.7 L1289.0 257.9 L1289.0 263.3 L1284.5 265.3 L1280.0 267.2 L1275.5 269.0 L1271.0 270.9 L1266.5 272.7 L1262.0 274.4 L1257.5 276.1 L1253.0 277.8 L1248.5 279.4 L1244.0 281.1 L1239.5 282.6 L1235.0 284.1 L1230.5 285.6 L1226.0 287.1 L1221.5 288.5 L1217.0 289.8 L1212.5 291.1 L1208.0 292.4 L1203.5 293.6 L1199.0 294.8 L1194.5 295.9 L1190.0 297.0 L1185.5 298.0 L1181.0 298.9 L1176.5 299.9 L1172.0 300.7 L1167.5 301.5 L1163.0 302.2 L1158.5 302.9 L1154.0 303.4 L1149.5 303.9 L1145.0 304.4 L1140.5 304.7 L1136.0 304.8 L1131.5 304.8 L1127.0 304.8 L1122.5 304.8 L1118.0 304.8 L1113.5 304.8 L1109.0 304.8 L1104.5 304.8 L1100.0 304.8 L1095.5 304.8 L1091.0 304.8 L1086.5 304.8 L1082.0 304.8 L1077.5 304.8 L1073.0 304.8 L1068.5 304.8 L1064.0 304.8 L1059.5 304.8 L1055.0 304.8 L1050.5 304.8 L1046.0 304.8 L1041.5 304.8 L1037.0 304.8 L1032.5 304.8 L1028.0 304.8 L1023.5 304.8 L1019.0 304.8 L1014.5 304.8 L1010.0 304.8 L1005.5 304.8 L1001.0 304.8 L996.5 304.8 L992.0 304.8 L987.5 304.8 L983.0 304.8 L978.5 304.8 L974.0 304.8 L969.5 304.8 L965.0 304.8 L960.5 304.8 L956.0 304.8 L951.5 304.8 L947.0 304.8 L942.5 304.8 L938.0 304.8 L933.5 304.8 L929.0 304.8 L924.5 304.8 L920.0 304.8 L915.5 304.8 L911.0 304.8 L906.5 304.8 L902.0 304.8 L897.5 304.8 L893.0 304.8 L888.5 304.8 L884.0 304.8 L879.5 304.8 L875.0 304.8 L870.5 304.8 L866.0 304.8 L861.5 304.8 L857.0 304.8 L852.5 304.8 L848.0 304.8 L843.5 304.8 L839.0 304.8 L834.5 304.8 L830.0 304.8 L825.5 304.8 L821.0 304.8 L816.5 304.8 L812.0 304.8 L807.5 304.8 L803.0 304.6 L798.5 304.3 L794.0 303.9 L789.5 303.5 L785.0 302.8 L780.5 302.1 L776.0 301.2 L771.5 300.1 L767.0 298.9 L762.5 297.4 L758.0 295.7 L753.5 293.5 L749.0 290.9 L744.5 287.2 L740.0 277.8 Z" class="o"/>
+<rect x="1136.0" y="228.8" width="72.0" height="24.3" rx="12" class="g"/>
+<path d="M942.5 294.0 L1086.4 269.6 L1105.3 269.6 L1041.5 296.7 Z" class="o"/>
+<path d="M1084.6 269.6 L1105.3 269.6 L1100.8 245.3 L1091.8 245.3 Z" class="o"/>
+<rect x="971.8" y="286.4" width="45.0" height="24.3" rx="10" class="g"/>
+<circle cx="920.0" cy="222.0" r="10" class="bub"/><text x="920.0" y="226.0" class="bt">A</text>
+<line x1="920.0" y1="232.0" x2="920.0" y2="259.8" class="ld"/>
+<circle cx="1073.0" cy="224.5647157391769" r="10" class="bub"/><text x="1073.0" y="228.5647157391769" class="bt">B</text>
+<line x1="1073.0" y1="234.5647157391769" x2="1068.5" y2="266.5647157391769" class="ld"/>
+<circle cx="1127.0" cy="231.26471573917686" r="10" class="bub"/><text x="1127.0" y="235.26471573917686" class="bt">C</text>
+<line x1="1121.0" y1="239.26471573917686" x2="1113.5" y2="252.55471573917686" class="ld"/>
+<circle cx="992.0" cy="360" r="10" class="bub"/><text x="992.0" y="364" class="bt">D</text>
+<line x1="992.0" y1="350" x2="992.0" y2="323.4" class="ld"/>
+<circle cx="1073.0" cy="198.75" r="10" class="bub"/><text x="1073.0" y="202.75" class="bt">E</text>
+<line x1="1073.0" y1="208.75" x2="1172.0" y2="232.8" class="ld"/>
+<circle cx="1292.0" cy="161.79965599999997" r="10" class="bub"/><text x="1292.0" y="165.79965599999997" class="bt">F</text>
+<line x1="1284.0" y1="165.79965599999997" x2="1271.9" y2="175.79965599999997" class="ld"/>
+<circle cx="1302.0" cy="249.0" r="10" class="bub"/><text x="1302.0" y="253.0" class="bt">G</text>
+<line x1="1292.0" y1="251.0" x2="1239.5" y2="261.6" class="ld"/>
+<line x1="740" y1="141.79965599999997" x2="1290.916856" y2="141.79965599999997" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="1015.458428" y="136.79965599999997" class="t" text-anchor="middle">Length 200 ft 10 in (61.21 m)</text>
+<line x1="1350.916856" y1="171.79965599999997" x2="1350.916856" y2="330" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="1344.916856" y="254.89982799999999" class="t" text-anchor="end"></text>
+<text x="1356.916856" y="250.89982799999999" class="t">Height</text><text x="1356.916856" y="266.89982799999996" class="t">57 ft 8 in</text><text x="1356.916856" y="282.89982799999996" class="t">(17.58 m)</text>
+<line x1="1271.9" y1="171.79965599999997" x2="1356.916856" y2="171.79965599999997" class="ld"/>
+<line x1="716" y1="277.8" x2="716" y2="330" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="710" y="307.9" class="t" text-anchor="end">~19 ft 0 in (5.80 m)</text>
+<line x1="714" y1="277.8" x2="743" y2="277.8" class="ld"/>
+<text x="670" y="348" class="e" text-anchor="start">~ ground to fuselage center</text>
+<g transform="translate(750,390)"><line x1="60" y1="0" x2="0" y2="0" class="dim" marker-end="url(#a)"/><text x="68" y="4" class="t">FRONT (nose)  /  BACK is to the right</text><line x1="-20" y1="30" x2="-20" y2="0" class="dim" marker-end="url(#a)"/><text x="-14" y="30" class="t">UP</text></g>
+<text x="1040" y="491.7996559999999" class="b" text-anchor="middle">FRONT VIEW (looking at the nose)</text>
+<line x1="777.5138" y1="700" x2="1302.4862" y2="700" stroke="#555" stroke-width="1.5"/>
+<path d="M1036.0 622.6 L1044.0 622.6 L1042.2 541.8 L1037.8 541.8 Z" class="o"/>
+<path d="M959.9 628.9 L1031.0 633.4 L1049.0 633.4 L1120.1 628.9 L1120.1 627.1 L1049.0 629.8 L1031.0 629.8 L959.9 627.1 Z" class="o"/>
+<path d="M1053.5 655.9 L1272.5 637.8 L1272.5 640.9 L1053.5 665.8 Z" class="o"/>
+<path d="M1272.5 640.9 L1275.6 615.3 L1272.9 615.3 L1271.6 637.8 Z" class="o"/>
+<path d="M1131.8 657.7 L1137.2 657.7 L1137.2 656.8 L1131.8 656.8 Z" class="o"/>
+<circle cx="1134.5" cy="668.5" r="12.2" class="g"/><circle cx="1134.5" cy="668.5" r="5.5" fill="#fff" stroke="#0B2545" stroke-width="1"/>
+<path d="M1026.5 655.9 L807.5 637.8 L807.5 640.9 L1026.5 665.8 Z" class="o"/>
+<path d="M807.5 640.9 L804.4 615.3 L807.1 615.3 L808.4 637.8 Z" class="o"/>
+<path d="M942.8 657.7 L948.2 657.7 L948.2 656.8 L942.8 656.8 Z" class="o"/>
+<circle cx="945.5" cy="668.5" r="12.2" class="g"/><circle cx="945.5" cy="668.5" r="5.5" fill="#fff" stroke="#0B2545" stroke-width="1"/>
+<circle cx="1040.0" cy="647.8" r="27.006804000000002" class="o"/>
+<circle cx="1040.0" cy="610.9" r="12.2" class="g"/><circle cx="1040.0" cy="610.9" r="5.5" fill="#fff" stroke="#0B2545" stroke-width="1"/>
+<circle cx="1090" cy="645.8" r="10" class="bub"/><text x="1090" y="649.8" class="bt">A</text>
+<line x1="1080" y1="645.8" x2="1058.9047628" y2="647.8" class="ld"/>
+<circle cx="1179.49172" cy="619.3388294435061" r="10" class="bub"/><text x="1179.49172" y="623.3388294435061" class="bt">B</text>
+<line x1="1179.49172" y1="629.3388294435061" x2="1179.49172" y2="644.3388294435061" class="ld"/>
+<circle cx="1306.4862" cy="615.2647157391768" r="10" class="bub"/><text x="1306.4862" y="619.2647157391768" class="bt">C</text>
+<line x1="1296.4862" y1="615.2647157391768" x2="1276.4862" y2="624.9847157391769" class="ld"/>
+<circle cx="1164.5" cy="712.5" r="10" class="bub"/><text x="1164.5" y="716.5" class="bt">D</text>
+<line x1="1158.5" y1="706.5" x2="1146.5" y2="682.5" class="ld"/>
+<circle cx="1080" cy="594.9" r="10" class="bub"/><text x="1080" y="598.9" class="bt">E</text>
+<line x1="1070" y1="598.9" x2="1052.15" y2="610.9" class="ld"/>
+<circle cx="1080" cy="550.7996559999999" r="10" class="bub"/><text x="1080" y="554.7996559999999" class="bt">F</text>
+<line x1="1070" y1="550.7996559999999" x2="1043" y2="550.7996559999999" class="ld"/>
+<circle cx="1124.055" cy="610.8" r="10" class="bub"/><text x="1124.055" y="614.8" class="bt">G</text>
+<line x1="1114.055" y1="614.8" x2="1084.055" y2="628.0" class="ld"/>
+<line x1="807.5138" y1="734" x2="1272.4862" y2="734" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="1040.0" y="729" class="t" text-anchor="middle">Wingspan 169 ft 6 in (51.66 m)</text>
+<line x1="777.5138" y1="541.7996559999999" x2="777.5138" y2="700" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text transform="translate(769.5138 620.899828) rotate(-90)" class="t" text-anchor="middle">Height 57 ft 8 in (17.58 m)</text>
+<line x1="773.5138" y1="541.7996559999999" x2="1037.75" y2="541.7996559999999" class="ld"/>
+<line x1="945.5" y1="772" x2="1134.5" y2="772" class="dim" marker-start="url(#a)" marker-end="url(#a)"/>
+<text x="1040.0" y="767" class="t" text-anchor="middle">~ engine center spacing 68 ft 11 in (21.00 m)</text>
+<text x="1322.4862" y="637.8" class="t">A  Fuselage dia.</text><text x="1322.4862" y="653.8" class="t">19 ft 8 in (6.00 m)</text>
+<line x1="1316.4862" y1="641.8" x2="1069.006804" y2="647.8" class="ld"/>
+<text x="1322.4862" y="698.5" class="e">D, E  ~ nacelle dia.</text><text x="1322.4862" y="714.5" class="e">8 ft 10 in (2.70 m)</text>
+<line x1="1316.4862" y1="694.5" x2="1143.005" y2="677.005" class="ld"/>
+<g transform="translate(817.5138,537.7996559999999)"><line x1="0" y1="34" x2="0" y2="4" class="dim" marker-end="url(#a)"/><text x="8" y="18" class="t">UP</text><text x="30" y="30" class="t">viewer left = aircraft RIGHT</text></g>
+<rect x="40" y="792" width="1420" height="112" fill="#f6f8fb" stroke="#c9d3df"/>
+<text x="52" y="812" class="b" style="font-size:13px">Parts:  A fuselage   B wing   C winglet   D wing engine (x2)   E tail engine   F vertical fin   G horizontal stabilizer</text>
+<text x="52" y="832" class="e">Estimates (~): wing root at 73 ft 10 in (22.50 m) from the nose, leading-edge sweep 35 deg, wing engine centers 34 ft 5 in (10.50 m) off the centerline, engine nacelles 8 ft 10 in (2.70 m) wide and 16 ft 5 in (5.00 m) long,</text>
+<text x="52" y="850" class="e">winglet 8 ft 10 in (2.70 m) tall, stabilizer span 58 ft 5 in (17.80 m), fin sweep, tail engine position and ground clearance. Wing chords come from the published wing area of 3,648 sq ft (338.9 m2).</text>
+<text x="52" y="868" class="e">Sizes marked ~ were not found in a published source: treat them as drawn guesses, not data. Sources: aerospaceweb.org (length, span, height, area) and aerocorner.com (fuselage diameter). Sources differ by about 1 in.</text>
+<text x="52" y="886" class="e">Not for engineering or construction use. Scale 9 px per meter on screen. Landing gear omitted.</text>
+</svg>
