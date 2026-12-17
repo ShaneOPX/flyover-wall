@@ -1,4 +1,4 @@
-// Flyover Wall logo, 64 x 64 pixels, RGB565, row by row from the top left. Black pixels are off.
+// FlyoverWall logo, 64 x 64 pixels, RGB565, row by row from the top left. Black pixels are off.
 // Copyright (c) 2026 Shane Curd, shaneonthemoon.com. Project home: flyoverwall.com. The logo is not covered by the GPL (see TRADEMARKS.md).
 #pragma once
 #include <stdint.h>

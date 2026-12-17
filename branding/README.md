@@ -1,6 +1,6 @@
 # Branding
 
-The Flyover Wall logo is a three-engine MD-11 airliner banking at 45 degrees, in white with violet engines and a dotted trail behind it. The colors are navy `#0B1B34`, teal `#13D1C0` (the word "Wall"), violet `#965AFF` (the engines) and white. Project home: [flyoverwall.com](https://flyoverwall.com).
+The FlyoverWall logo is a three-engine MD-11 airliner banking at 45 degrees, in white with violet engines and a dotted trail behind it. The colors are navy `#0B1B34`, teal `#13D1C0` (the word "Wall"), violet `#965AFF` (the engines) and white. Project home: [flyoverwall.com](https://flyoverwall.com).
 
 The logo and name are **not** open source. See [`../TRADEMARKS.md`](../TRADEMARKS.md). These files are here so the project can use them.
 

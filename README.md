@@ -1,6 +1,6 @@
-![Flyover Wall](branding/FlyoverWall_readme_banner_2560x640.png)
+![FlyoverWall](branding/FlyoverWall_readme_banner_2560x640.png)
 
-# Flyover Wall
+# FlyoverWall
 
 **Website: [flyoverwall.com](https://flyoverwall.com)**
 
@@ -44,7 +44,7 @@ This is a display for enjoyment. Do not use it for navigation, flight planning o
 - Contributing: see [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Support the project
-Flyover Wall is free. If it brings you joy, you can [donate through PayPal](https://www.paypal.com/donate/?hosted_button_id=AGX9G272DMXKW). Donations are optional and do not buy support or features.
+FlyoverWall is free. If it brings you joy, you can [donate through PayPal](https://www.paypal.com/donate/?hosted_button_id=AGX9G272DMXKW). Donations are optional and do not buy support or features.
 
 ## License
 - Firmware: [GPL-3.0-or-later](LICENSE)

@@ -1,8 +1,8 @@
-FLYOVER WALL - THIRD-PARTY NOTICES AND LICENSES (draft, 20261217i)
+FLYOVERWALL - THIRD-PARTY NOTICES AND LICENSES (draft, 20261217i)
 Copyright (c) 2026 Shane Curd, shaneonthemoon.com. Project home: flyoverwall.com.
-The Flyover Wall firmware is free software under the GNU General Public License, version 3 or later (SPDX: GPL-3.0-or-later), with no warranty.
+The FlyoverWall firmware is free software under the GNU General Public License, version 3 or later (SPDX: GPL-3.0-or-later), with no warranty.
 Source code, the full GPL text (file LICENSE) and the hardware licenses: https://github.com/ShaneOPX/flyover-wall
-The Flyover Wall name and logo are not covered by that license (see TRADEMARKS.md in the repository).
+The FlyoverWall name and logo are not covered by that license (see TRADEMARKS.md in the repository).
 Verify each license against the exact library version you ship, and add the full license text from each project before release.
 
 HOW THIS FILE IS ORGANIZED
@@ -50,7 +50,7 @@ Before selling units with the sports, stock, weather or OpenSky sources enabled,
 - No API keys or passwords of the author.
 
 6. TRADEMARKS AND AFFILIATION
-- "Flyover Wall" needs a trademark search and clearance.
+- "FlyoverWall" needs a trademark search and clearance.
 - Not affiliated with or endorsed by FlightAware, OpenSky, NOAA, ESPN, Disney, MLB or any league or team, Twelve Data, Open-Meteo, any airline, or theflightwall.com.
 - Team names, abbreviations, colors, airline names and ticker symbols belong to their owners and appear only to identify them.
 
