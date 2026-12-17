@@ -4,6 +4,8 @@
 
 **Website: [flyoverwall.com](https://flyoverwall.com)**
 
+See every screen the sign can show, drawn by the real firmware on 2 and 3 panels: [flyoverwall.com/flyover-wall-screens](https://flyoverwall.com/flyover-wall-screens)
+
 A flight tracker for an LED wall. It shows the planes flying over your house on chained 64 x 64 HUB75 panels, and can also loop sports scores, stock quotes and airport weather. It runs on an ESP32 and updates over Wi-Fi, so you never need a USB cable after the first install.
 
 > **Status: early release.** Builds are published as-is. Please report what works and what does not on your hardware.
