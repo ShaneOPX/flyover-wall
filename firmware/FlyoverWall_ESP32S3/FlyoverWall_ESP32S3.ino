@@ -15,6 +15,7 @@
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
 // (20261218a) FLYOVER COUNT: the "Flyovers today" count now starts over at local midnight by itself (before, it only started over when the next plane was counted, so a quiet night kept showing the day before). Aircraft are also counted when the FlightAware lookup limit is used up and their route cannot be looked up, so the count no longer stalls at the limit. Wi-Fi updates (OTA + web) unchanged.
 // (20261217m) NAME: the product name is now FlyoverWall (one word) everywhere this firmware shows or writes it. Wi-Fi updates (OTA + web) unchanged.
 // (20261217k) STARTUP SPLASH: for the first 15 seconds after power-on the panels show the FlyoverWall logo (a 45 degree MD-11 with violet engines and a contrail), the name in large type, flyoverwall.com and the firmware version in small gray text, while the sign joins Wi-Fi. Wi-Fi, the web pages and Wi-Fi updates keep running underneath. 2 panels get a smaller plane and type; 3 or more panels get the full layout. The setup-instructions screen, the plane screens and the border wait until it ends. flyoverwall.com is now the primary web address in this file's header and log banner, on every web page footer and menu bar, and on the About page. Nothing else changed from 20261217j.
@@ -1553,6 +1554,139 @@ const GFXglyph FWSerifBold12Glyphs[] PROGMEM = {
   {2357,13,10,12,0,-10},
 };
 const GFXfont FWSerifBold12 PROGMEM = {(uint8_t *)FWSerifBold12Bitmaps, (GFXglyph *)FWSerifBold12Glyphs, 0x20, 0x7E, 29};
+const uint8_t FWSans6Bitmaps[] PROGMEM = {
+  0xFE,0x80,0xB6,0x80,0x24,0x4B,0xF9,0x22,0x89,0x3F,0xA4,0x48,0x10,0xF9,0x52,0x87,
+  0x07,0x85,0x89,0xD6,0xF8,0x40,0x71,0x12,0x22,0x48,0x29,0x07,0x5C,0x12,0x82,0x48,
+  0x8A,0x11,0xC0,0x18,0x24,0x24,0x38,0x72,0x52,0x8C,0x44,0x7B,0xE0,0x4A,0x49,0x24,
+  0x89,0x80,0xA5,0x55,0x68,0x27,0xC8,0xA0,0x21,0x3E,0x42,0x00,0xE0,0xC0,0x80,0x25,
+  0x24,0x94,0x80,0x38,0x89,0x12,0x2C,0x68,0x91,0x22,0x38,0x65,0x08,0x42,0x10,0x84,
+  0xF8,0x74,0x42,0x11,0x11,0x10,0xF8,0x74,0x42,0x13,0x04,0x31,0x70,0x08,0x30,0x61,
+  0x44,0x89,0x3F,0x84,0x08,0xFC,0x21,0xE8,0x84,0x31,0xF0,0x74,0x61,0xE8,0xC6,0x31,
+  0x70,0xF8,0x44,0x22,0x10,0x88,0x40,0x74,0x63,0x17,0x46,0x31,0x70,0x74,0x63,0x18,
+  0xBC,0x31,0x70,0x82,0x83,0x80,0x0B,0xA0,0xE0,0x80,0xF8,0x01,0xF0,0x83,0x82,0xE8,
+  0x00,0x72,0x20,0xC2,0x18,0xC2,0x00,0x20,0x1F,0x08,0x24,0xD6,0x4D,0xA2,0x68,0x9A,
+  0x6E,0x6E,0x80,0x10,0x43,0xE0,0x10,0x50,0xA1,0x44,0x4F,0x91,0x63,0x82,0xFA,0x38,
+  0x63,0xFA,0x18,0x61,0xF8,0x3D,0x86,0x04,0x08,0x10,0x20,0x21,0x3C,0xF9,0x0E,0x0C,
+  0x18,0x30,0x60,0xC2,0xF8,0xFE,0x08,0x20,0xFE,0x08,0x20,0xFC,0xFE,0x08,0x20,0xFA,
+  0x08,0x20,0x80,0x7D,0x8E,0x04,0x08,0xF0,0x60,0xE3,0x3C,0x83,0x06,0x0C,0x1F,0xF0,
+  0x60,0xC1,0x82,0xFF,0x80,0x38,0x42,0x10,0x84,0x39,0x70,0x86,0x29,0x28,0xE2,0x48,
+  0xA3,0x84,0x82,0x08,0x20,0x82,0x08,0x20,0xFC,0xC3,0x8F,0x1E,0x3A,0xB5,0x6A,0xC9,
+  0x92,0xC3,0x86,0x8D,0x19,0x31,0x62,0xC3,0x86,0x7D,0x8E,0x0C,0x18,0x30,0x60,0xE3,
+  0x7C,0xFA,0x18,0x61,0x87,0xE8,0x20,0x80,0x7D,0x8E,0x0C,0x18,0x30,0x60,0xE3,0x7C,
+  0x30,0x30,0xFD,0x06,0x0C,0x1F,0xD1,0x21,0x43,0x82,0x7A,0x18,0x38,0x1C,0x10,0x61,
+  0x78,0xFE,0x20,0x40,0x81,0x02,0x04,0x08,0x10,0x83,0x06,0x0C,0x18,0x30,0x60,0xE3,
+  0x7C,0x82,0x89,0x12,0x26,0xC5,0x0A,0x14,0x10,0x84,0x38,0x8D,0x29,0x25,0x24,0xA4,
+  0xD5,0x8C,0x61,0x8C,0x31,0x80,0x8C,0x54,0xE2,0x29,0x51,0x88,0x8C,0x54,0xA2,0x10,
+  0x84,0x20,0x7C,0x08,0x20,0xC1,0x04,0x18,0x20,0xFE,0xEA,0xAA,0xAC,0x91,0x24,0x91,
+  0x20,0xD5,0x55,0x5C,0x22,0x95,0x10,0xFE,0x90,0x72,0x20,0xBE,0x8A,0x6E,0xC0,0x84,
+  0x3F,0x18,0xC6,0x31,0xF8,0x74,0xE1,0x08,0x4D,0xC0,0x08,0x7F,0x18,0xC6,0x31,0xF8,
+  0x74,0x63,0xF8,0x45,0xC0,0x6B,0xA4,0x92,0x40,0xFC,0xE3,0x18,0xCF,0xA1,0xF0,0x84,
+  0x3F,0x18,0xC6,0x31,0x88,0xBF,0x80,0x45,0x55,0x5C,0x84,0x25,0x6A,0x72,0x92,0x98,
+  0xFF,0x80,0xBB,0xE6,0x62,0x31,0x18,0x8C,0x46,0x22,0xFC,0x63,0x18,0xC6,0x20,0x74,
+  0x63,0x18,0xC5,0xC0,0xFC,0x63,0x18,0xC7,0xF0,0x80,0xFC,0x63,0x18,0xC7,0xE1,0x08,
+  0xF2,0x49,0x20,0x7D,0x14,0x0F,0x07,0x17,0xC0,0x4B,0xA4,0x92,0x60,0x8C,0x63,0x18,
+  0xC7,0xE0,0x8C,0x54,0xA5,0x28,0x80,0x88,0xCA,0x55,0x4A,0xA5,0x52,0xA8,0x88,0xDA,
+  0x94,0x45,0x2A,0x60,0x8E,0x54,0xA5,0x10,0x84,0xC0,0x70,0x8C,0x44,0x23,0xE0,0x36,
+  0x44,0x48,0x44,0x46,0x30,0xFF,0xF0,0xC6,0x22,0x21,0x22,0x26,0xC0,0xE1,0xC0
+};
+const GFXglyph FWSans6Glyphs[] PROGMEM = {
+  {0,0,0,3,0,0},
+  {0,1,9,3,1,-9},
+  {2,3,3,4,1,-9},
+  {4,7,9,7,0,-9},
+  {12,7,11,7,0,-10},
+  {22,11,9,11,0,-9},
+  {35,8,9,8,0,-9},
+  {44,1,3,2,1,-9},
+  {45,3,11,4,1,-9},
+  {50,2,11,4,1,-9},
+  {53,5,4,5,0,-9},
+  {56,5,5,7,1,-8},
+  {60,1,3,3,1,-1},
+  {61,2,1,4,1,-4},
+  {62,1,1,3,1,-1},
+  {63,3,9,3,0,-9},
+  {67,7,9,7,0,-9},
+  {75,5,9,7,1,-9},
+  {81,5,9,7,1,-9},
+  {87,5,9,7,1,-9},
+  {93,7,9,7,0,-9},
+  {101,5,9,7,1,-9},
+  {107,5,9,7,1,-9},
+  {113,5,9,7,1,-9},
+  {119,5,9,7,1,-9},
+  {125,5,9,7,1,-9},
+  {131,1,7,3,1,-7},
+  {132,1,9,3,1,-7},
+  {134,5,5,7,1,-7},
+  {138,5,4,7,1,-6},
+  {141,5,5,7,1,-7},
+  {145,6,9,7,1,-9},
+  {152,10,11,12,1,-9},
+  {166,7,9,8,0,-9},
+  {174,6,9,8,1,-9},
+  {181,7,9,9,1,-9},
+  {189,7,9,9,1,-9},
+  {197,6,9,8,1,-9},
+  {204,6,9,7,1,-9},
+  {211,7,9,9,1,-9},
+  {219,7,9,9,1,-9},
+  {227,1,9,3,1,-9},
+  {229,5,9,6,0,-9},
+  {235,6,9,8,1,-9},
+  {242,6,9,7,1,-9},
+  {249,7,9,10,1,-9},
+  {257,7,9,9,1,-9},
+  {265,7,9,9,1,-9},
+  {273,6,9,8,1,-9},
+  {280,7,11,9,1,-9},
+  {290,7,9,9,1,-9},
+  {298,6,9,8,1,-9},
+  {305,7,9,7,0,-9},
+  {313,7,9,9,1,-9},
+  {321,7,9,8,0,-9},
+  {329,11,9,11,0,-9},
+  {342,5,9,8,1,-9},
+  {348,5,9,8,1,-9},
+  {354,7,9,7,0,-9},
+  {362,2,11,3,1,-9},
+  {365,3,9,3,0,-9},
+  {369,2,11,3,0,-9},
+  {372,5,4,6,0,-9},
+  {375,7,1,7,-1,2},
+  {376,2,2,4,1,-10},
+  {377,6,7,7,1,-7},
+  {383,5,9,7,1,-9},
+  {389,5,7,6,1,-7},
+  {394,5,9,7,1,-9},
+  {400,5,7,7,1,-7},
+  {405,3,9,3,0,-9},
+  {409,5,9,7,1,-7},
+  {415,5,9,7,1,-9},
+  {421,1,9,3,1,-9},
+  {423,2,11,3,-1,-9},
+  {426,5,9,6,1,-9},
+  {432,1,9,3,1,-9},
+  {434,9,7,10,1,-7},
+  {442,5,7,7,1,-7},
+  {447,5,7,7,1,-7},
+  {452,5,9,7,1,-7},
+  {458,5,9,7,1,-7},
+  {464,3,7,4,1,-7},
+  {467,6,7,6,0,-7},
+  {473,3,9,3,0,-9},
+  {477,5,7,7,1,-7},
+  {482,5,7,6,0,-7},
+  {487,9,7,9,-1,-7},
+  {495,5,7,6,0,-7},
+  {500,5,9,6,0,-7},
+  {506,5,7,6,0,-7},
+  {511,4,11,4,0,-9},
+  {517,1,12,3,1,-9},
+  {519,4,11,4,0,-9},
+  {525,5,2,7,1,-6}
+};
+const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6Glyphs, 0x20, 0x7E, 14};
 
 #include <LittleFS.h>              // airline logos live in flash (the "spiffs" partition)
 
@@ -1564,7 +1698,7 @@ const GFXfont FWSerifBold12 PROGMEM = {(uint8_t *)FWSerifBold12Bitmaps, (GFXglyp
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261218a-S3"
+#define FW_VERSION  "20261218b-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -1585,7 +1719,7 @@ const GFXfont FWSerifBold12 PROGMEM = {(uint8_t *)FWSerifBold12Bitmaps, (GFXglyp
 #define DEF_NIGHT_START     22*60        // 10:00 PM
 #define DEF_NIGHT_END       6*60         // 6:00 AM
 #define DEF_NIGHT_BRI       10
-#define DEF_CITY_FONT       1
+#define DEF_CITY_FONT       3
 #define DEF_TIME_FONT       1
 #define DEF_COL_CITY        0x96C85A
 #define DEF_COL_ICON        0xFFFFFF
@@ -1684,7 +1818,7 @@ struct Cfg {
   bool fnSpace;                            // "DL 2170" instead of "DL2170"
   bool nightOn; int nightStart, nightEnd, nightBri;   // overnight dimming: minutes after midnight, brightness (0 = display off)
   int timeFont;                            // clock time font, same list as cityFont
-  int cityFont;                            // 0 blocky, 1 sans bold, 2 sans, 3 sans bold small, 4 mono bold, 5 serif bold
+  int cityFont;                            // 0 blocky, 1 sans bold (grows to fit), 2 sans, 3 sans bold small, 4 mono bold, 5 serif bold, 6 sans regular small
   uint32_t colCity, colIcon;               // city pair and airplane icon colors
   int hopSec, hopPx;                       // idle clock: jump every hopSec seconds by hopPx pixels (0 = glide smoothly)
   uint32_t colTime, colDate, colScan;      // idle clock colors as 0xRRGGBB
@@ -4636,9 +4770,9 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
   const char *o = (in && in->done && in->orig[0] && strcmp(in->orig, "?")) ? in->orig : "---";
   const char *d = (in && in->done && in->dest[0] && strcmp(in->dest, "?")) ? in->dest : "---";
   {
-    static const GFXfont *const FONTS[] = {nullptr, &FWSansBold12, &FWSans12, &FWSansBold9, &FWMonoBold12, &FWSerifBold12};
-    static const int BASE[] = {0, 37, 37, 34, 36, 37};      // text baseline (y) for each font
-    int fi = cfg.cityFont; if (fi < 0 || fi > 5) fi = 1;
+    static const GFXfont *const FONTS[] = {nullptr, &FWSansBold12, &FWSans12, &FWSansBold9, &FWMonoBold12, &FWSerifBold12, &FWSans6};
+    static const int BASE[] = {0, 37, 37, 34, 36, 37, 31};      // text baseline (y) for each font
+    int fi = cfg.cityFont; if (fi < 0 || fi > 6) fi = 3;
     uint16_t cc = hexC(cfg.colCity), ic = hexC(cfg.colIcon);
     const int lim = TW;                                     // (j) the whole text width; it was TW - 2
     bool block = (fi == 0);
@@ -4659,7 +4793,7 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
       meas(fi);
       if (need(5) > lim) gp = 3;                            // (j) 1st: close the gaps around the icon
       if (need(gp) > lim && fi == 1) { fi = 2; meas(fi); gp = need(5) > lim ? 3 : 5; }   // (j) 2nd: narrower regular weight (Sans bold choice only)
-      if (need(gp) > lim && fi != 3) { fi = 3; meas(fi); gp = need(5) > lim ? 3 : 5; }   // 3rd: the small bold font
+      if (need(gp) > lim && fi != 3 && fi != 6) { fi = 3; meas(fi); gp = need(5) > lim ? 3 : 5; }   // 3rd: the small bold font
       if (need(gp) > lim && cp) block = true;               // two panels: even the small font is too wide, use the blocky font
       if (block) { dma->setFont(NULL); dma->setTextWrap(true); }
     }
@@ -5451,8 +5585,8 @@ void sendSettings(const String &msg) {
   h += F("</select></label>");
   spgFlush(h, fl0, false);
   h += F("<label>City pair font<select name='cfn'>");
-  { const char *nm[] = {"Blocky (built-in)", "Sans bold", "Sans regular", "Sans bold, small", "Mono bold", "Serif bold"};
-    for (int i = 0; i < 6; i++) h += String("<option value='") + i + "'" + (cfg.cityFont == i ? " selected" : "") + ">" + nm[i] + "</option>"; }
+  { const char *nm[] = {"Blocky (built-in)", "Sans bold, grows to fit the line (large, smaller if long)", "Sans regular, large", "Sans bold, small (default)", "Mono bold", "Serif bold", "Sans regular, small (a little larger than the flight number)"};
+    for (int i = 0; i < 7; i++) h += String("<option value='") + i + "'" + (cfg.cityFont == i ? " selected" : "") + ">" + nm[i] + "</option>"; }
   spgFlush(h, fl0, false);
   h += F("</select></label>");
   spgFlush(h, fl0, false);
@@ -5742,7 +5876,7 @@ void saveSettingsFromForm() {
     String v = server.arg(n); if (v.length() == 5 && v[2] == ':') return v.substring(0, 2).toInt() * 60 + v.substring(3).toInt(); return cur; };
   cfg.nightStart = minArg("nst", cfg.nightStart); cfg.nightEnd = minArg("nnd", cfg.nightEnd);
   cfg.timeFont = (int)num("tfn", 0, 5, cfg.timeFont);
-  cfg.cityFont = (int)num("cfn", 0, 5, cfg.cityFont);
+  cfg.cityFont = (int)num("cfn", 0, 6, cfg.cityFont);
   cfg.colCity = hexArg("ccy", cfg.colCity); cfg.colIcon = hexArg("cic", cfg.colIcon);
   { int ob = cfg.border; uint32_t oc = cfg.colBorder; cfg.border = (int)num("brw", 0, 3, cfg.border); cfg.colBorder = hexArg("brc", cfg.colBorder);
     if (ob != cfg.border || oc != cfg.colBorder) dma->clearScreen(); }   // old frame must not linger
@@ -6010,7 +6144,7 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   setB("gnd", cfg.showGround); setB("logp", cfg.logOnPanel); setB("rdr", cfg.showRadar); setB("route", cfg.needRoute);
   setB("hc", cfg.hideComm); setB("hm", cfg.hideMil); setB("hp", cfg.hidePriv); setB("fsp", cfg.fnSpace); setI("alm", cfg.alMode, 0, 2); setB("alc", cfg.alCode); setI("l3m", cfg.l3Mode, 0, 1); setI("l4m", cfg.l4Mode, 0, 1); setB("als", cfg.alScroll); setI("cnp", cfg.cntPos, 0, 1);
   setB("nen", cfg.nightOn); setI("nst", cfg.nightStart, 0, 1439); setI("nnd", cfg.nightEnd, 0, 1439); setI("nbr", cfg.nightBri, 0, 255);
-  setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 5); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
+  setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 6); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
   setI("brw", cfg.border, 0, 3); setU("brc", cfg.colBorder);
   setU("ctm", cfg.colTime); setU("cdt", cfg.colDate); setU("cst", cfg.colScan);
   setS("alias", cfg.alias); setS("fence", cfg.fence); setI("mina", cfg.minAlt, 0, 60000); setI("maxa", cfg.maxAlt, 0, 60000); setI("minm", cfg.minMph, 0, 2000); setI("maxm", cfg.maxMph, 0, 2000);
