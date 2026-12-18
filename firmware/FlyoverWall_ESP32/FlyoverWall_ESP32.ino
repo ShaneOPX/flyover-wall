@@ -13,6 +13,7 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
+// (20261218a) FLYOVER COUNT: the "Flyovers today" count now starts over at local midnight by itself (before, it only started over when the next plane was counted, so a quiet night kept showing the day before). Aircraft are also counted when the FlightAware lookup limit is used up and their route cannot be looked up, so the count no longer stalls at the limit. Wi-Fi updates (OTA + web) unchanged.
 // (20261217m) NAME: the product name is now FlyoverWall (one word) everywhere this firmware shows or writes it. Wi-Fi updates (OTA + web) unchanged.
 // (20261217k) STARTUP SPLASH: for the first 15 seconds after power-on the panels show the FlyoverWall logo (a 45 degree MD-11 with violet engines and a contrail), the name in large type, flyoverwall.com and the firmware version in small gray text, while the sign joins Wi-Fi. Wi-Fi, the web pages and Wi-Fi updates keep running underneath. 2 panels get a smaller plane and type; 3 or more panels get the full layout. The setup-instructions screen, the plane screens and the border wait until it ends. flyoverwall.com is now the primary web address in this file's header and log banner, on every web page footer and menu bar, and on the About page. Nothing else changed from 20261217j.
 // (20261217j) CITY PAIR SIZE: the airport pair keeps the big letters far more often. Before, if the two codes plus the plane icon did not fit in the text width minus 2 pixels, the pair dropped straight to the small bold font. Now it first closes the gaps around the plane icon from 5 to 3 pixels and uses the full text width, then (for the Sans bold choice) tries the narrower regular-weight 12 point font, and only then the small bold font. On a 3-panel sign about 15% of airport pairs kept the big letters before and about 54% do now (measured from the font tables on 57 common airport codes; not yet seen on a real sign). Nothing else changed from 20261217i.
@@ -1558,7 +1559,7 @@ const GFXfont FWSerifBold12 PROGMEM = {(uint8_t *)FWSerifBold12Bitmaps, (GFXglyp
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261217m"
+#define FW_VERSION  "20261218a"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -2172,7 +2173,7 @@ void dataCount(int svc, bool gotReply, size_t reqBytes, size_t rxBody) {   // on
   dataDirty = true;
 }
 #define FLY_SAVE_MS 300000UL                       // save the flyover log at most every 5 minutes (and before any update)
-extern bool flyDirty; extern uint32_t flySavedAt; void flySave();
+extern bool flyDirty; extern uint32_t flySavedAt; void flySave(); void flyTick();
 void dataSave() {
   Preferences p; p.begin("dat", false);
   p.putBytes("c", dctr, sizeof dctr); p.putInt("dk", dataDay); p.putInt("mk", dataMon); p.putLong("sn", dataSince);
@@ -2187,7 +2188,7 @@ void dataLoad() {
   p.end();
 }
 void dataReset() { memset(dctr, 0, sizeof dctr); dataSince = 0; dataRoll(); dataDirty = true; dataSave(); }
-void dataTick() { if (dataDirty && millis() - dataSavedAt > DATA_SAVE_MS) dataSave(); if (missDirty && millis() - missSavedAt > MISS_SAVE_MS) missSave(); if (flyDirty && millis() - flySavedAt > FLY_SAVE_MS) flySave(); }
+void dataTick() { if (dataDirty && millis() - dataSavedAt > DATA_SAVE_MS) dataSave(); if (missDirty && millis() - missSavedAt > MISS_SAVE_MS) missSave(); if (flyDirty && millis() - flySavedAt > FLY_SAVE_MS) flySave(); flyTick(); }
 size_t httpRx(HTTPClient &h) { int s = h.getSize(); return s > 0 ? (size_t)s : 0; }   // body size an error answer announced (0 = unknown)
 class CountStream : public Stream {                        // hands a stream on unchanged and counts the bytes read
  public:
@@ -2459,14 +2460,25 @@ void flyLoad() {
   if (flyToday < 0) flyToday = 0;
 }
 static uint32_t flyHash(const char *s) { uint32_t h = 2166136261UL; for (int i = 0; i < 6 && s[i]; i++) { h ^= (uint8_t)s[i]; h *= 16777619UL; } return h ? h : 1; }
+static int32_t flyKeyNow() {                                   // today's date as yyyymmdd in the sign's time zone, or 0 before the clock is set
+  struct tm t; if (!getLocalTime(&t, 0)) return 0;
+  return (t.tm_year + 1900) * 10000 + (t.tm_mon + 1) * 100 + t.tm_mday;
+}
+static void flyRoll(int32_t key) {                             // new calendar day (or first count since the log was empty): close out the old day and start at zero
+  if (key == flyDate) return;
+  if (flyDate) flyStore(flyDate, flyToday);
+  flyDate = key; flyToday = 0; memset(flySeen, 0, sizeof flySeen); flyDirty = true; idleKey[0] = 0;
+}
+void flyTick() {                                               // called from the main loop: starts the new day at midnight even when no plane is counted
+  static uint32_t last = 0;
+  if (millis() - last < 20000UL) return;
+  last = millis();
+  int32_t k = flyKeyNow(); if (k) flyRoll(k);
+}
 void flyCount(const char *icao) {
   if (!icao || !icao[0]) return;
-  struct tm t; if (!getLocalTime(&t, 0)) return;               // no clock yet: do not count
-  int32_t key = (t.tm_year + 1900) * 10000 + (t.tm_mon + 1) * 100 + t.tm_mday;
-  if (key != flyDate) {                                        // new calendar day (or first count since the log was empty)
-    if (flyDate) flyStore(flyDate, flyToday);                  // close out the old day
-    flyDate = key; flyToday = 0; memset(flySeen, 0, sizeof flySeen); flyDirty = true;
-  }
+  int32_t key = flyKeyNow(); if (!key) return;                 // no clock yet: do not count
+  flyRoll(key);
   int n = flyToday < FLY_MAX ? flyToday : FLY_MAX;
   uint32_t hv = flyHash(icao);
   for (int i = 0; i < n; i++) if (flySeen[i] == hv) return;
@@ -2497,7 +2509,10 @@ void rebuildShown() {
     { bool pend; listHides(i, &pend); if (pend) continue; }     // include list: wait for the FlightAware answer
     if (cfg.needRoute && !(cfg.emgAlert && planeEmg(planes[i]))) {
       Info *in = planes[i].call[0] ? findInfo(planes[i].call) : nullptr;
-      if (!(in && in->done && hasAirport(in->orig) && hasAirport(in->dest))) continue;
+      if (!(in && in->done && hasAirport(in->orig) && hasAirport(in->dest))) {
+        if (!planes[i].ground && aeroCallsToday >= cfg.aeroCap) flyCount(planes[i].icao);   // lookup limit used up: the route will not come, but the plane still flew over
+        continue;
+      }
     }
     shownIdx[shownCount++] = i;
     if (!planes[i].ground) flyCount(planes[i].icao);
