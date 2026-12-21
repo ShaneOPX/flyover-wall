@@ -15,6 +15,7 @@
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
 // (20261218a) FLYOVER COUNT: the "Flyovers today" count now starts over at local midnight by itself (before, it only started over when the next plane was counted, so a quiet night kept showing the day before). Aircraft are also counted when the FlightAware lookup limit is used up and their route cannot be looked up, so the count no longer stalls at the limit. Wi-Fi updates (OTA + web) unchanged.
 // (20261217m) NAME: the product name is now FlyoverWall (one word) everywhere this firmware shows or writes it. Wi-Fi updates (OTA + web) unchanged.
@@ -1698,7 +1699,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261218b-S3"
+#define FW_VERSION  "20261221a-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -1831,7 +1832,7 @@ struct Cfg {
   int depth;                               // panel color depth in bits (4 to 8); 6 is the safe default, 8 is smoothest but needs more memory
   int l4Mode;                              // bottom line: 0 normal, 1 compact (altitude 9.4k, Mach, climb or descent rate)
   int l3Mode;                              // line 3: 0 type + distance + direction (default), 1 type + registration + distance (no direction)
-  int cntPos, alMode; bool alCode, alScroll;   // counter: 0 upper right, 1 under logo; airline line: 0 auto, 1 name+number, 2 number only; keep 2-letter code; scroll long lines
+  int cntPos, alMode; bool alCode, alScroll, aeroPriv;   // counter: 0 upper right, 1 under logo; airline line: 0 auto, 1 name+number, 2 number only; keep 2-letter code; scroll long lines
   bool idleFly;                            // show "Flyovers today" on the clock screensaver
   bool clk24, idleIp, idleRand; int dateFmt, idleMask, idleCycle;   // clock 24 h; show IP; random order; date style; screensavers (1 clock, 2 blank, 4 logo); seconds each
   String tz, tzName; bool obDone;                  // time zone (POSIX string) and whether the setup wizard has been finished
@@ -2036,7 +2037,7 @@ void loadCfg() {
   cfg.clk24 = p.getBool("c24", false); cfg.dateFmt = p.getInt("dfm", 0); cfg.idleMask = p.getInt("imk", 1); if (cfg.idleMask < 1 || cfg.idleMask > 7) cfg.idleMask = 1;
   cfg.idleCycle = p.getInt("icy", 60); cfg.idleRand = p.getBool("irn", false); cfg.idleIp = p.getBool("iip", true); cfg.idleFly = p.getBool("ifl", true);
   cfg.cntPos = p.getInt("cnp", 0) == 1 ? 1 : 0; cfg.alMode = p.getInt("alm", 0); if (cfg.alMode < 0 || cfg.alMode > 2) cfg.alMode = 0;
-  cfg.l3Mode = p.getInt("l3m", 0) == 1 ? 1 : 0; cfg.l4Mode = p.getInt("l4m", 0) == 1 ? 1 : 0; cfg.alCode = p.getBool("alc", true); cfg.alScroll = p.getBool("als", false);
+  cfg.l3Mode = p.getInt("l3m", 0) == 1 ? 1 : 0; cfg.l4Mode = p.getInt("l4m", 0) == 1 ? 1 : 0; cfg.alCode = p.getBool("alc", true); cfg.alScroll = p.getBool("als", false); cfg.aeroPriv = p.getBool("apv", false);
   cfg.border = p.getInt("brw", 0); if (cfg.border < 0 || cfg.border > 3) cfg.border = 0; cfg.colBorder = p.getUInt("brc", 0x00A0FF);
   cfg.hopSec = p.getInt("hop", DEF_HOP_SECONDS); cfg.hopPx = p.getInt("hpx", DEF_HOP_PIXELS);
   cfg.colTime = p.getUInt("ctm", DEF_COL_TIME); cfg.colDate = p.getUInt("cdt", DEF_COL_DATE); cfg.colScan = p.getUInt("cst", DEF_COL_SCAN);
@@ -2084,7 +2085,7 @@ void saveCfg() {
   p.putInt("tfn", cfg.timeFont); p.putInt("cfn", cfg.cityFont); p.putUInt("ccy", cfg.colCity); p.putUInt("cic", cfg.colIcon);
   if (!flipActive) p.putInt("shd", cfg.shield);               // while flipping, the version on the sign is only a guess: do not save it
   p.putInt("pnl", cfg.panels); p.putInt("tlo", cfg.tile); p.putInt("cdp", cfg.depth); p.putBool("hwd", cfg.hwDone);
-  p.putBool("c24", cfg.clk24); p.putInt("dfm", cfg.dateFmt); p.putInt("imk", cfg.idleMask); p.putInt("icy", cfg.idleCycle); p.putBool("irn", cfg.idleRand); p.putBool("iip", cfg.idleIp); p.putBool("ifl", cfg.idleFly); p.putInt("cnp", cfg.cntPos); p.putInt("l3m", cfg.l3Mode); p.putInt("l4m", cfg.l4Mode); p.putInt("alm", cfg.alMode); p.putBool("alc", cfg.alCode); p.putBool("als", cfg.alScroll); p.putInt("brw", cfg.border); p.putUInt("brc", cfg.colBorder);
+  p.putBool("apv", cfg.aeroPriv); p.putBool("c24", cfg.clk24); p.putInt("dfm", cfg.dateFmt); p.putInt("imk", cfg.idleMask); p.putInt("icy", cfg.idleCycle); p.putBool("irn", cfg.idleRand); p.putBool("iip", cfg.idleIp); p.putBool("ifl", cfg.idleFly); p.putInt("cnp", cfg.cntPos); p.putInt("l3m", cfg.l3Mode); p.putInt("l4m", cfg.l4Mode); p.putInt("alm", cfg.alMode); p.putBool("alc", cfg.alCode); p.putBool("als", cfg.alScroll); p.putInt("brw", cfg.border); p.putUInt("brc", cfg.colBorder);
   p.putInt("hop", cfg.hopSec); p.putInt("hpx", cfg.hopPx); p.putUInt("ctm", cfg.colTime); p.putUInt("cdt", cfg.colDate); p.putUInt("cst", cfg.colScan);
   p.putBool("gnd", cfg.showGround); p.putBool("logp", cfg.logOnPanel); p.putBool("rdr", cfg.showRadar); p.putBool("route", cfg.needRoute);
   p.putString("osId", cfg.osId); p.putString("osSec", cfg.osSecret); p.putString("aero", cfg.aeroKey);
@@ -2364,7 +2365,7 @@ int planeCount = 0;           // planes inside the radius, sorted nearest first
 int lastHttp = 0;
 String lastStatus = "starting";
 
-#define MAX_INFO 32
+#define MAX_INFO 100
 Info infoCache[MAX_INFO];
 int infoNext = 0;
 
@@ -2501,7 +2502,9 @@ float progressNow(const Info *in) {
   return p > 100 ? 100 : p;
 }
 // One FlightAware lookup. Marks the entry done either way so we never retry (saves money).
+static int aeroLastCode = 0;                              // HTTP status of the last lookup (0 = no answer from FlightAware)
 bool aeroFetch(Info *info) {                  // true = got a usable answer (even "no flights")
+  aeroLastCode = 0;
   if (!cfg.aeroKey.length() || !(cfg.terms & 2)) return false;
   WiFiClientSecure client; client.setInsecure();
   HTTPClient http; http.setConnectTimeout(5000);
@@ -2520,6 +2523,7 @@ bool aeroFetch(Info *info) {                  // true = got a usable answer (eve
   http.addHeader("x-apikey", cfg.aeroKey);
   http.addHeader("Accept", "application/json");
   int code = http.GET();
+  aeroLastCode = code;
   if (code != 200) {
     dataCount(SVC_FLIGHTAWARE, code > 0, url.length() + 60, httpRx(http));
     char em[100] = ""; if (code < 0) client.lastError(em, sizeof em);
@@ -2559,9 +2563,11 @@ bool aeroFetch(Info *info) {                  // true = got a usable answer (eve
 
 void aeroLookup(Info *info) {                 // one try now, one more try 60 s later if it failed
   info->tries++; info->when = millis();
-  aeroLastCall = millis(); aeroCallsToday++;
+  aeroLastCall = millis();
   bool ok = aeroFetch(info);
-  info->done = ok || info->tries >= 2;
+  if (aeroLastCode > 0) aeroCallsToday++;                  // a credit is used only when FlightAware answered
+  bool rejected = aeroLastCode >= 400 && aeroLastCode < 500 && aeroLastCode != 429;   // a rejected request will not work 60 s later
+  info->done = ok || info->tries >= 2 || rejected;
 }
 
 int shownCount = 0;                           // planes that pass the route filter, nearest first
@@ -2650,7 +2656,7 @@ void rebuildShown() {
     if (cfg.needRoute && !(cfg.emgAlert && planeEmg(planes[i]))) {
       Info *in = planes[i].call[0] ? findInfo(planes[i].call) : nullptr;
       if (!(in && in->done && hasAirport(in->orig) && hasAirport(in->dest))) {
-        if (!planes[i].ground && aeroCallsToday >= cfg.aeroCap) flyCount(planes[i].icao);   // lookup limit used up: the route will not come, but the plane still flew over
+        if (!planes[i].ground && (!in || in->done || aeroCallsToday >= cfg.aeroCap)) flyCount(planes[i].icao);   // no route will come (none found, skipped, or lookup limit used up), but the plane still flew over
         continue;
       }
     }
@@ -2784,6 +2790,7 @@ void serviceLookups() {
   for (int i = 0; i < planeCount; i++) {
     if (hiddenByType(i)) continue;                         // do not spend FlightAware lookups on hidden flights
     Info *in = planes[i].call[0] ? findInfo(planes[i].call) : nullptr;
+    if (in && !in->done && !cfg.aeroPriv && planes[i].call[0] == 'N' && isdigit((unsigned char)planes[i].call[1])) { in->done = true; continue; }   // private N-number: no lookup, no route
     if (in && !in->done && (in->tries == 0 || millis() - in->when > 60000UL)) {
       dbg("  AeroAPI lookup %s (%d today)\n", in->call, aeroCallsToday + 1);
       aeroLookup(in);
@@ -5443,6 +5450,7 @@ void sendSettings(const String &msg) {
   h += fld("Seconds per plane when several are in range", "cyc", String(cfg.cycle), "number", "", "");
   spgFlush(h, fl0, false);
   h += fld("FlightAware lookups per day, max", "cap", String(cfg.aeroCap), "number", "", "");
+  h += chk("Also look up private (N-number) aircraft (uses many more FlightAware lookups and rarely finds a route)", "apv", cfg.aeroPriv);
   spgFlush(h, fl0, false);
   h += F("</div>");
   h += F("<div class='sec t3'>");
@@ -5844,7 +5852,7 @@ void saveSettingsFromForm() {
     String v = server.arg(n); if (v.length() == 7 && v[0] == '#') return (uint32_t)strtoul(v.c_str() + 1, nullptr, 16); return cur; };
   cfg.hideComm = server.hasArg("hc"); cfg.hideMil = server.hasArg("hm"); cfg.hidePriv = server.hasArg("hp");
   cfg.fnSpace = server.hasArg("fsp");
-  cfg.alMode = (int)num("alm", 0, 2, cfg.alMode); cfg.l3Mode = server.arg("l3m").toInt() == 1 ? 1 : 0; cfg.alCode = server.hasArg("alc"); cfg.alScroll = server.hasArg("als"); cfg.cntPos = server.arg("cnp").toInt() == 1 ? 1 : 0;
+  cfg.alMode = (int)num("alm", 0, 2, cfg.alMode); cfg.l3Mode = server.arg("l3m").toInt() == 1 ? 1 : 0; cfg.alCode = server.hasArg("alc"); cfg.alScroll = server.hasArg("als"); cfg.aeroPriv = server.hasArg("apv"); cfg.cntPos = server.arg("cnp").toInt() == 1 ? 1 : 0;
   cfg.minAlt = (int)num("mina", 0, 60000, cfg.minAlt); cfg.maxAlt = (int)num("maxa", 0, 60000, cfg.maxAlt);
   cfg.minMph = (int)num("minm", 0, 2000, cfg.minMph);  cfg.maxMph = (int)num("maxm", 0, 2000, cfg.maxMph);
   { int mask = 0; for (int i = 0; i < 6; i++) { char nm[3] = {'k', (char)('0' + i), 0}; if (server.hasArg(nm)) mask |= 1 << i; } cfg.catMask = mask ? mask : 63; }
@@ -6114,7 +6122,7 @@ String exportSettings(bool secrets) {
   d["mvx"] = cfg.moveX; d["mvy"] = cfg.moveY; d["hop"] = cfg.hopSec; d["hpx"] = cfg.hopPx;
   d["imk"] = cfg.idleMask; d["irn"] = cfg.idleRand; d["iip"] = cfg.idleIp; d["ifl"] = cfg.idleFly; d["icy"] = cfg.idleCycle; d["c24"] = cfg.clk24; d["dfm"] = cfg.dateFmt;
   d["gnd"] = cfg.showGround; d["logp"] = cfg.logOnPanel; d["rdr"] = cfg.showRadar; d["route"] = cfg.needRoute;
-  d["hc"] = cfg.hideComm; d["hm"] = cfg.hideMil; d["hp"] = cfg.hidePriv; d["fsp"] = cfg.fnSpace; d["alm"] = cfg.alMode; d["alc"] = cfg.alCode; d["l3m"] = cfg.l3Mode; d["l4m"] = cfg.l4Mode; d["als"] = cfg.alScroll; d["cnp"] = cfg.cntPos;
+  d["hc"] = cfg.hideComm; d["hm"] = cfg.hideMil; d["hp"] = cfg.hidePriv; d["fsp"] = cfg.fnSpace; d["alm"] = cfg.alMode; d["alc"] = cfg.alCode; d["l3m"] = cfg.l3Mode; d["l4m"] = cfg.l4Mode; d["als"] = cfg.alScroll; d["apv"] = cfg.aeroPriv; d["cnp"] = cfg.cntPos;
   d["nen"] = cfg.nightOn; d["nst"] = cfg.nightStart; d["nnd"] = cfg.nightEnd; d["nbr"] = cfg.nightBri;
   d["tfn"] = cfg.timeFont; d["cfn"] = cfg.cityFont; d["ccy"] = cfg.colCity; d["cic"] = cfg.colIcon;
   d["brw"] = cfg.border; d["brc"] = cfg.colBorder; d["ctm"] = cfg.colTime; d["cdt"] = cfg.colDate; d["cst"] = cfg.colScan;
@@ -6142,7 +6150,7 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   setI("mvx", cfg.moveX, 50, 5000); setI("mvy", cfg.moveY, 50, 20000); setI("hop", cfg.hopSec, 0, 3600); setI("hpx", cfg.hopPx, 1, 60);
   setI("imk", cfg.idleMask, 1, 7); setB("irn", cfg.idleRand); setB("iip", cfg.idleIp); setB("ifl", cfg.idleFly); setI("icy", cfg.idleCycle, 10, 3600); setB("c24", cfg.clk24); setI("dfm", cfg.dateFmt, 0, 4);
   setB("gnd", cfg.showGround); setB("logp", cfg.logOnPanel); setB("rdr", cfg.showRadar); setB("route", cfg.needRoute);
-  setB("hc", cfg.hideComm); setB("hm", cfg.hideMil); setB("hp", cfg.hidePriv); setB("fsp", cfg.fnSpace); setI("alm", cfg.alMode, 0, 2); setB("alc", cfg.alCode); setI("l3m", cfg.l3Mode, 0, 1); setI("l4m", cfg.l4Mode, 0, 1); setB("als", cfg.alScroll); setI("cnp", cfg.cntPos, 0, 1);
+  setB("hc", cfg.hideComm); setB("hm", cfg.hideMil); setB("hp", cfg.hidePriv); setB("fsp", cfg.fnSpace); setI("alm", cfg.alMode, 0, 2); setB("alc", cfg.alCode); setB("apv", cfg.aeroPriv); setI("l3m", cfg.l3Mode, 0, 1); setI("l4m", cfg.l4Mode, 0, 1); setB("als", cfg.alScroll); setI("cnp", cfg.cntPos, 0, 1);
   setB("nen", cfg.nightOn); setI("nst", cfg.nightStart, 0, 1439); setI("nnd", cfg.nightEnd, 0, 1439); setI("nbr", cfg.nightBri, 0, 255);
   setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 6); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
   setI("brw", cfg.border, 0, 3); setU("brc", cfg.colBorder);
