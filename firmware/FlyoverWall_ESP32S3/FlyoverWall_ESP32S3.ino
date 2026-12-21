@@ -15,6 +15,7 @@
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
 // (20261218a) FLYOVER COUNT: the "Flyovers today" count now starts over at local midnight by itself (before, it only started over when the next plane was counted, so a quiet night kept showing the day before). Aircraft are also counted when the FlightAware lookup limit is used up and their route cannot be looked up, so the count no longer stalls at the limit. Wi-Fi updates (OTA + web) unchanged.
@@ -1699,7 +1700,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261221a-S3"
+#define FW_VERSION  "20261221b-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -1773,7 +1774,7 @@ struct Plane {
 };
 struct Info {                 // FlightAware answer, cached per callsign
   char call[10]; bool used, done;
-  uint8_t tries; char identIata[12]; char airline[6]; char orig[6]; char dest[6]; char type[8]; char reg[10]; char status[20];
+  uint8_t tries, adsb; char identIata[12]; char airline[6]; char orig[6]; char dest[6]; char type[8]; char reg[10]; char status[20];
   unsigned long when;
   char ocity[16], dcity[16];                 // city names (plain letters, cut to 15), shown under the airport codes
   uint8_t prog; uint16_t eteMin; uint32_t progAt;   // journey progress 0-100 (255 = unknown) when it was read (clock seconds), and the filed trip time in minutes
@@ -2570,6 +2571,47 @@ void aeroLookup(Info *info) {                 // one try now, one more try 60 s 
   info->done = ok || info->tries >= 2 || rejected;
 }
 
+// Optional free route lookup (adsbdb.com, terms bit 128). true = adsbdb answered (a route, or "unknown callsign").
+static bool adsbFetch(Info *info) {
+  WiFiClientSecure client; client.setInsecure();
+  HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(10000);
+  String url = String("https://api.adsbdb.com/v0/callsign/") + info->call;
+  if (!http.begin(client, url)) return false;
+  http.addHeader("Accept", "application/json");
+  int code = http.GET();
+  if (code != 200) {
+    dataCount(SVC_OTHER, code > 0, url.length() + 60, httpRx(http));
+    dbg("  adsbdb %s -> HTTP %d\n", info->call, code);
+    http.end(); return code == 404;
+  }
+  String body = http.getString(); http.end();
+  dataCount(SVC_OTHER, true, url.length() + 60, body.length());
+  JsonDocument filter;
+  JsonObject f = filter["response"]["flightroute"].to<JsonObject>();
+  f["callsign_iata"] = true; f["airline"]["iata"] = true;
+  f["origin"]["iata_code"] = true; f["origin"]["municipality"] = true;
+  f["destination"]["iata_code"] = true; f["destination"]["municipality"] = true;
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, body, DeserializationOption::Filter(filter));
+  body = "";
+  if (err) return false;
+  JsonObject r = doc["response"]["flightroute"];
+  const char *o = r["origin"]["iata_code"] | "", *d = r["destination"]["iata_code"] | "";
+  if (!o[0] || !d[0]) return true;                         // adsbdb knows the callsign but has no route
+  strlcpy(info->orig, o, sizeof info->orig); strlcpy(info->dest, d, sizeof info->dest);
+  if (!info->identIata[0]) strlcpy(info->identIata, r["callsign_iata"] | "", sizeof info->identIata);
+  if (!info->airline[0]) strlcpy(info->airline, r["airline"]["iata"] | "", sizeof info->airline);
+  cityCopy(info->ocity, sizeof info->ocity, r["origin"]["municipality"] | "");
+  cityCopy(info->dcity, sizeof info->dcity, r["destination"]["municipality"] | "");
+  dbg("   adsbdb %s: %s>%s\n", info->call, info->orig, info->dest);
+  return true;
+}
+static void adsbLookup(Info *in) {                          // one try now, one more 60 s later after a network or server error
+  in->adsb++; in->when = millis(); aeroLastCall = millis();
+  bool ok = adsbFetch(in);
+  if (ok || in->adsb >= 2) { in->adsb = 2; in->done = true; }
+}
+
 int shownCount = 0;                           // planes that pass the route filter, nearest first
 int shownIdx[MAX_PLANES];
 bool hiddenByType(int i);
@@ -2786,12 +2828,20 @@ void pollOpenSky() {
 void serviceLookups() {
   if (millis() - aeroDayStart > 86400000UL) { aeroDayStart = millis(); aeroCallsToday = 0; }
   if (millis() - aeroLastCall < 7000) return;
-  if (aeroCallsToday >= cfg.aeroCap) return;
+  bool cap = aeroCallsToday >= cfg.aeroCap, ab = (cfg.terms & 128) != 0;
+  if (cap && !ab) return;
+  bool fa = !cap && cfg.aeroKey.length() && (cfg.terms & 2);   // FlightAware can answer right now
   for (int i = 0; i < planeCount; i++) {
-    if (hiddenByType(i)) continue;                         // do not spend FlightAware lookups on hidden flights
+    if (hiddenByType(i)) continue;                         // do not spend lookups on hidden flights
     Info *in = planes[i].call[0] ? findInfo(planes[i].call) : nullptr;
-    if (in && !in->done && !cfg.aeroPriv && planes[i].call[0] == 'N' && isdigit((unsigned char)planes[i].call[1])) { in->done = true; continue; }   // private N-number: no lookup, no route
-    if (in && !in->done && (in->tries == 0 || millis() - in->when > 60000UL)) {
+    bool priv = in && !cfg.aeroPriv && planes[i].call[0] == 'N' && isdigit((unsigned char)planes[i].call[1]);
+    if (in && !in->done && priv) { in->done = true; continue; }   // private N-number: no lookup, no route
+    if (in && ab && !priv && in->adsb < 2 && (in->done ? in->orig[0] == '?' : !fa) && (in->adsb == 0 || millis() - in->when > 60000UL)) {
+      dbg("  adsbdb lookup %s\n", in->call);
+      adsbLookup(in);
+      return;
+    }
+    if (in && !in->done && !cap && (fa || !ab) && (in->tries == 0 || millis() - in->when > 60000UL)) {
       dbg("  AeroAPI lookup %s (%d today)\n", in->call, aeroCallsToday + 1);
       aeroLookup(in);
       dbg("   -> %s %s %s>%s %s\n", in->identIata, in->airline, in->orig, in->dest, in->type);
@@ -6522,10 +6572,11 @@ void setupWeb() {
     String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:640px;margin:1em auto;padding:0 1em}.b{border:1px solid #ccc;border-radius:6px;padding:.6em 1em;margin:.8em 0}button{padding:.6em 1.2em;font-size:1em}summary{cursor:pointer;color:#06c;margin:.3em 0}h3{margin:1.2em 0 .2em}</style></head><body><h2>Online services and their terms</h2>"
            "<p>FlyoverWall includes no data service of its own. It connects to the services below with <b>your own</b> account or your own browser, and their terms are between you and them. <b>Tick only the services you will use.</b> Each one stays off until you tick it and press Save, and you can read what you are agreeing to first.</p>"
            "<form method='POST' action='/terms'>");
-    { String on; const char *nm[] = {"OpenSky", "FlightAware", "Maps and ZIP", "Open-Meteo weather", "Sports", "Stocks", "Airport weather"}; for (int i = 0; i < 7; i++) if (cfg.terms & (1 << i)) { if (on.length()) on += ", "; on += nm[i]; } h += String("<p style='background:#eef6ee;padding:.5em;border-radius:6px'><b>Accepted now:</b> ") + (on.length() ? on : String("nothing yet")) + "</p>"; }
+    { String on; const char *nm[] = {"OpenSky", "FlightAware", "Maps and ZIP", "Open-Meteo weather", "Sports", "Stocks", "Airport weather", "Free routes (adsbdb)"}; for (int i = 0; i < 8; i++) if (cfg.terms & (1 << i)) { if (on.length()) on += ", "; on += nm[i]; } h += String("<p style='background:#eef6ee;padding:.5em;border-radius:6px'><b>Accepted now:</b> ") + (on.length() ? on : String("nothing yet")) + "</p>"; }
     h += F("<h3>For planes</h3><p><small>Needed for Planes overhead, and for the information board when planes interrupt it. An information board only needs none of these.</small></p>");
     h += String("<div class='b'><label><input type='checkbox' name='os' value='1'") + ((cfg.terms & 1) ? " checked" : "") + "> <b>OpenSky Network</b> (aircraft positions)</label><p style='margin:.2em 0'><small>Needed for: planes. You need: your own free OpenSky account and API client.</small></p><details><summary>What you are agreeing to</summary><p>I have my own OpenSky account and API client, I have read the <a href='https://opensky-network.org/about/terms-of-use' target='_blank'>OpenSky terms of use</a>, and I will use it only as they allow (their free access is intended for non-commercial use).</p></details></div>";
     h += String("<div class='b'><label><input type='checkbox' name='fa' value='1'") + ((cfg.terms & 2) ? " checked" : "") + "> <b>FlightAware AeroAPI</b> (routes, aircraft, tracked flights)</label><p style='margin:.2em 0'><small>Optional. You need: your own FlightAware AeroAPI key (may cost money).</small></p><details><summary>What you are agreeing to</summary><p>I have my own FlightAware AeroAPI key, I have read the <a href='https://www.flightaware.com/about/termsofuse' target='_blank'>FlightAware terms</a>, I will use it only as my plan allows, and I understand lookups may cost me money.</p></details></div>";
+    h += String("<div class='b'><label><input type='checkbox' name='ab' value='1'") + ((cfg.terms & 128) ? " checked" : "") + "> <b>adsbdb.com free routes</b> (optional: routes without a FlightAware key, or after its daily lookups run out)</label><p style='margin:.2em 0'><small>Optional. No key needed. Routes come from a callsign table, so they can be wrong.</small></p><details><summary>What you are agreeing to</summary><p>I understand this is a free public service from <a href='https://www.adsbdb.com' target='_blank'>adsbdb.com</a> (api.adsbdb.com, by mrjackwills) and that it can change or stop at any time. Its flight route data is credited to David Taylor and Jim Mason, and the service states that route data may not be copied, published or incorporated into other databases without David J Taylor's explicit permission. I will use it only for my own display at home, not commercially, and I will not copy or republish what it returns. The board asks about one callsign at a time over a secure connection, keeps the answers only in memory (the last 100 flights), and uses it when FlightAware is off or has used its daily lookups, and for a flight FlightAware found no route for.</p></details></div>";
     h += String("<div class='b'><label><input type='checkbox' name='mp' value='1'") + ((cfg.terms & 4) ? " checked" : "") + "> <b>Map, address and ZIP lookup</b> (location page, runs in your browser)</label><p style='margin:.2em 0'><small>Optional. Used only to find your location. No key needed.</small></p><details><summary>What you are agreeing to</summary><p>I have read the <a href='https://operations.osmfoundation.org/policies/tiles/' target='_blank'>OpenStreetMap tile policy</a> and the <a href='https://operations.osmfoundation.org/policies/nominatim/' target='_blank'>Nominatim policy</a>, I will use the map lightly for setting up my own display, and I understand ZIP lookup uses <a href='https://zippopotam.us' target='_blank'>Zippopotam.us</a>.</p></details></div>";
     h += F("<h3>For the optional screens</h3><p><small>Sports, stocks and airport weather run on the screens you set up under Settings, tab 4. Weather runs on the clock screensaver.</small></p>");
     h += String("<div class='b'><label><input type='checkbox' name='wx' value='1'") + ((cfg.terms & 8) ? " checked" : "") + "> <b>Open-Meteo weather</b> (optional: today's weather on the clock screensaver)</label><p style='margin:.2em 0'><small>Optional. No key needed.</small></p><details><summary>What you are agreeing to</summary><p>I have read the <a href='https://open-meteo.com/en/terms' target='_blank'>Open-Meteo terms</a>. I will use it only as their free tier allows, which is for non-commercial personal use such as my own display at home. I understand the board sends my home coordinates to open-meteo.com about once an hour, over a plain (not encrypted) connection, and that weather data is by <a href='https://open-meteo.com' target='_blank'>Open-Meteo.com</a> under CC BY 4.0.</p></details></div>";
@@ -6538,7 +6589,7 @@ void setupWeb() {
   });
   server.on("/terms", HTTP_POST, []() {
     if (!checkAuth()) return server.requestAuthentication();
-    int t = (server.hasArg("os") ? 1 : 0) | (server.hasArg("fa") ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (server.hasArg("wx") ? 8 : 0) | (server.hasArg("sp") ? 16 : 0) | (server.hasArg("st") ? 32 : 0) | (server.hasArg("av") ? 64 : 0);
+    int t = (server.hasArg("os") ? 1 : 0) | (server.hasArg("fa") ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (server.hasArg("wx") ? 8 : 0) | (server.hasArg("sp") ? 16 : 0) | (server.hasArg("st") ? 32 : 0) | (server.hasArg("av") ? 64 : 0) | (server.hasArg("ab") ? 128 : 0);
     if (t != cfg.terms) { cfg.terms = t; time_t n = time(nullptr); cfg.termsAt = n > 1700000000 ? (long)n : 0; saveCfg(); osToken = ""; osNextPoll = 0; planeKey[0] = 0; idleKey[0] = 0; wxNext = 0; wxOk = false; spResetSched(); avReset(); dbg("Terms accepted: OpenSky %d, FlightAware %d, maps %d, weather %d, sports %d, stocks %d\n", t & 1, (t >> 1) & 1, (t >> 2) & 1, (t >> 3) & 1, (t >> 4) & 1, (t >> 5) & 1); }
     server.sendHeader("Location", "/terms"); server.send(303);
   });
@@ -6601,7 +6652,7 @@ void setupWeb() {
       else if (signPlanes() && !server.hasArg("os")) err = "Tick the OpenSky terms box to continue.";
       else if (cfg.aeroKey.length() && !server.hasArg("fa")) err = "Tick the FlightAware terms box, or clear the key.";
       if (!err.length()) {
-        cfg.terms = (server.hasArg("os") && cfg.osId.length() && cfg.osSecret.length() ? 1 : 0) | (server.hasArg("fa") && cfg.aeroKey.length() ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (cfg.terms & 120);
+        cfg.terms = (server.hasArg("os") && cfg.osId.length() && cfg.osSecret.length() ? 1 : 0) | (server.hasArg("fa") && cfg.aeroKey.length() ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (cfg.terms & 248);
         { time_t n = time(nullptr); cfg.termsAt = n > 1700000000 ? (long)n : 0; }
         cfg.needRoute = cfg.aeroKey.length() > 0;            // no FlightAware key: show planes without routes
         saveCfg(); osToken = ""; osNextPoll = 0; planeKey[0] = 0; idleKey[0] = 0;
