@@ -16,7 +16,7 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
-// (20261222c-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
+// (20261222d-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
@@ -1702,7 +1702,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261222c-S3"
+#define FW_VERSION  "20261222d-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -2740,7 +2740,7 @@ static void cityCopy(char *out, size_t n, const char *in) {   // keep plain lett
   for (const unsigned char *q = (const unsigned char *)in; *q && k + 1 < sizeof raw; q++) {
     char c = 0;
     if (*q == 0xC3 && q[1]) { unsigned char b = *++q; if (b >= 0xA0 && b <= 0xBF) c = ACC_LO[b - 0xA0]; else if (b >= 0x80 && b < 0xA0) c = ACC_UP[b - 0x80]; }
-    else if (*q < 0x80) c = (char)*q;
+    else if (*q < 0x80) c = *q == '/' ? '-' : (char)*q;   // Raleigh/Durham -> Raleigh-Durham
     else { while ((q[1] & 0xC0) == 0x80) q++; }          // other multi-byte letters: skip
     if (c == '/') c = 'o';
     if (isalpha((unsigned char)c) || (c == ' ' && k && raw[k - 1] != ' ') || c == '.' || c == '-') raw[k++] = c;
@@ -3190,6 +3190,7 @@ char previewCode[12] = ""; unsigned long previewUntil = 0; bool previewDrawn = f
 static const uint8_t MICRO[10][5] = {{7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},
                                      {7,4,7,1,7},{7,4,7,5,7},{7,1,1,2,2},{7,5,7,5,7},{7,5,7,1,7}};
 static const uint8_t MICRO_AZ[26][5] = {{2,5,7,5,5},{6,5,6,5,6},{3,4,4,4,3},{6,5,5,5,6},{7,4,6,4,7},{7,4,6,4,4},{3,4,5,5,3},{5,5,7,5,5},{7,2,2,2,7},{1,1,1,5,2},{5,5,6,5,5},{4,4,4,4,7},{5,7,7,5,5},{6,5,5,5,5},{2,5,5,5,2},{6,5,6,4,4},{2,5,5,7,3},{6,5,6,5,5},{3,4,2,1,6},{7,2,2,2,2},{5,5,5,5,7},{5,5,5,5,2},{5,5,7,7,5},{5,5,2,5,5},{5,5,2,2,2},{7,1,2,4,7}};
+static int microW(const char *t);
 void drawMicro(int x, int y, const char *str, uint16_t col) {
   for (; *str; str++) {
     char ch = *str;
@@ -4561,7 +4562,7 @@ void drawIdle() {
   if (id != idleLast) { idleLast = id; dma->clearScreen(); idleKey[0] = 0; idlePx = -1; lgX = -1; lgCur[0] = 0; lgOk = false; lgN = 0; lgScanAt = 0; ipOx = -1; }
   if (id == 1) drawIdleClock();
   else if (id == 2) { if (cfg.idleIp) drawIdleIp(false); }
-  else if (id == 8) { drawIdleMiner(); if (cfg.idleIp) drawIdleIp(false); }
+  else if (id == 8) { drawIdleMiner(); }   // no wandering IP address here: the miner block fills the panel
   else { drawIdleLogo(); if (cfg.idleIp) drawIdleIp(true); }
 }
 
@@ -5309,15 +5310,17 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
     const bool routeOk = strcmp(o, "---") != 0 && strcmp(d, "---") != 0;
     if (cfg.showProg && routeOk && lnX0 >= 0) {            // dotted line for the whole trip, green over the part already flown
       const int ly = 39 - cs; float pr = progressNow(in);
-      int done = pr < 0 ? 0 : (int)((lnX1 - lnX0 + 1) * pr / 100.0f + 0.5f);
       uint16_t dot = C(140, 140, 140), grn = C(0, 220, 0);
+      lnX1 = dma->width() - cfg.border - 1;                // the journey line runs to the far right edge
+      int done = pr < 0 ? 0 : (int)((lnX1 - lnX0 + 1) * pr / 100.0f + 0.5f);
       for (int x = lnX0; x <= lnX1; x++) { if (x - lnX0 < done) dma->drawPixel(x, ly, grn); else if (((x - lnX0) & 1) == 0) dma->drawPixel(x, ly, dot); }
     }
     if (cityOn && lnX0 >= 0) {                              // smallest print: 3 x 5 pixel capitals, one row below the line
       uint16_t nc = C(150, 150, 150); int rb = dma->width() - cfg.border - 1;
       char nb[17];
-      int no = (dX - 4 - oX + 1) / 4; if (no > 15) no = 15; if (no > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, no + 1); drawMicro(oX, 41 - cs, nb, nc); }
-      int nd = (rb - dX + 1) / 4; if (nd > 15) nd = 15; if (nd > 0 && in->dcity[0]) { strlcpy(nb, in->dcity, nd + 1); drawMicro(dX, 41 - cs, nb, nc); }
+      int nmax = ((rb - oX + 1) - 4) / 8; if (nmax > 15) nmax = 15;     // each name gets half the width
+      if (nmax > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, nmax + 1); drawMicro(oX, 41 - cs, nb, nc); }                       // origin: left edge
+      if (nmax > 0 && in->dcity[0]) { strlcpy(nb, in->dcity, nmax + 1); drawMicro(rb - microW(nb) + 1, 41 - cs, nb, nc); }     // destination: right edge
     }
   }
 
