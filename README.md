@@ -18,6 +18,7 @@ A flight tracker for an LED wall. It shows the planes flying over your house on 
 - **Sizes:** 2 and 3 panels on the ESP32. 4 panels (256 x 64) and 6 panels (192 x 128) need the ESP32-S3 build.
 - **Hobbyist Bitcoin miner (ESP32-S3 build, off by default):** optional solo mining to a pool of your choice, with progress under the clock and a status screensaver. A lottery ticket, not income. It follows NerdMiner v2 (GPL-3.0); tick the Bitcoin mining pool box on the Terms page first.
 - **Wi-Fi updates:** ArduinoOTA and a web updater at `/update`. A setup wizard and tabbed Settings page run in your browser.
+- **iPhone app:** [SignHQ](https://signhq.app) finds your sign on your Wi-Fi and changes its settings from your phone. See [SignHQ app](#signhq-app-iphone).
 
 ## Screen gallery
 Every screen below was drawn by the real firmware on a 3 panel (192 x 64) sign. The same screens are on [flyoverwall.com/flyover-wall-screens](https://flyoverwall.com/flyover-wall-screens), also shown on 2 panels.
@@ -50,6 +51,19 @@ The optional Bitcoin miner screens (ESP32-S3 build) are not in the gallery yet.
 2. Open `firmware/FlyoverWall_ESP32` (or `FlyoverWall_ESP32S3`). Use that folder's `partitions.csv`; the header of the `.ino` lists the exact board settings.
 3. Upload once over USB. After that, use ArduinoOTA or the `/update` page.
 4. Join the sign's setup Wi-Fi and follow the wizard.
+
+## SignHQ app (iPhone)
+[SignHQ](https://apps.apple.com/us/app/signhq/id6850167449) is a free iPhone app for setting up and managing your sign without typing an IP address. More at [signhq.app](https://signhq.app).
+
+- Find signs on your Wi-Fi, or add one by its IP address.
+- Put a brand-new sign on your home Wi-Fi (join its `FlyoverWall-Setup` network first).
+- Change the sign mode, brightness, night dimming, display options, colors and screen lists.
+- Update the firmware from a `.bin` file in the Files app, and restart the sign.
+- Try it without a sign: the app has a built-in demo sign.
+
+The app talks to the sign directly over your home network, uses no accounts and sends nothing to us. It was built for FlyoverWall firmware 20261218b, and the app shows only the settings your sign reports. It needs iOS 17 or later. Sending messages and images, and other kinds of signs, are not supported yet. The app's own support and privacy pages are at [signhq.app/support](https://signhq.app/support) and [signhq.app/privacy](https://signhq.app/privacy).
+
+*iPhone and App Store are trademarks of Apple Inc.*
 
 ## Bring your own accounts
 The license covers this code only, not the data services. Each owner uses their own accounts and accepts each service's terms on the sign's Terms page: OpenSky Network (aircraft positions), FlightAware AeroAPI (routes, aircraft types and tracking), NOAA Aviation Weather, ESPN and MLB (scores), Twelve Data (stocks) and Open-Meteo (weather). Optional extras: adsbdb.com (free routes) and the Bitcoin mining pool you choose (S3 build only). No keys ship with the firmware. Some services limit commercial use, so read their terms before selling a sign.
