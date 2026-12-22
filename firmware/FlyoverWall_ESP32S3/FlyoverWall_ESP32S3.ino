@@ -16,7 +16,7 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
-// (20261222f-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
+// (20261222g-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
@@ -1703,7 +1703,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261222f-S3"
+#define FW_VERSION  "20261222g-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -1730,7 +1730,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_COL_ICON        0xFFFFFF
 #define DEF_HOP_SECONDS     0            // 0 = glide continuously; 10 = jump every 10 seconds
 #define DEF_HOP_PIXELS      8            // how far each jump moves
-#define DEF_COL_TIME        0xB90E0E   // (l) dark red (185, 14, 14); it was pale blue 0xC8D7EB. Only boards with no saved color use it
+#define DEF_COL_TIME        0x84B7C8   // (132, 183, 200) soft blue; it was dark red 0xB90E0E. Only boards with no saved color use it
 #define DEF_COL_DATE        0x648CBE
 #define DEF_COL_SCAN        0x3C9678
 #define DEF_IDLE_MOVE_X_MS  4000         // idle block moves 1 px sideways every this many ms
@@ -2098,7 +2098,7 @@ struct Cfg {
   String tz, tzName; bool obDone;                  // time zone (POSIX string) and whether the setup wizard has been finished
   int terms; long termsAt;                 // bits: 1 OpenSky, 2 FlightAware, 4 map and address lookups, 8 weather, 16 sports, 32 stocks, 64 aviation weather, 128 adsbdb, 256 Bitcoin pool; when accepted
 #ifdef FW_MINER
-  bool mOn, mPause, mClk; String mHost, mAddr; int mPort, mDuty, mCore, mFps; float mDiff;   // Bitcoin miner (ESP32-S3 builds only; off by default)
+  uint32_t colMine; bool mOn, mPause, mClk; String mHost, mAddr; int mPort, mDuty, mCore, mFps; float mDiff;   // Bitcoin miner (ESP32-S3 builds only; off by default)
 #endif
   String webPass;                          // login for the web pages, Arduino IDE upload and setup Wi-Fi
   int lsType, lsSda, lsScl, lsMin, lsMax, lsLo, lsHi;   // light sensor: 0 none, 1 VEML7700, 2 BH1750; I2C pins; dimmest and brightest panel level; lux for dimmest and brightest
@@ -2304,7 +2304,7 @@ void loadCfg() {
 #ifdef FW_MINER
   cfg.mOn = p.getBool("mon", false); cfg.mPause = p.getBool("mpz", true); cfg.mClk = p.getBool("mclk", true);
   cfg.mHost = p.getString("mhost", "public-pool.io"); cfg.mAddr = p.getString("maddr", "");
-  cfg.mPort = p.getInt("mport", 3333); cfg.mDiff = p.getFloat("mdiff", 0.001f); cfg.mDuty = p.getInt("mduty", 30); cfg.mCore = p.getInt("mcore", 0) == 1 ? 1 : 0; cfg.mFps = p.getInt("mfps", 4);
+  cfg.mPort = p.getInt("mport", 3333); cfg.mDiff = p.getFloat("mdiff", 0.001f); cfg.mDuty = p.getInt("mduty", 30); cfg.mCore = p.getInt("mcore", 0) == 1 ? 1 : 0; cfg.mFps = p.getInt("mfps", 4); cfg.colMine = p.getUInt("mcl", 0x96C85A);
   if (cfg.mPort < 1 || cfg.mPort > 65535) cfg.mPort = 3333;
   if (cfg.mDuty < 10 || cfg.mDuty > 100) cfg.mDuty = 30;
   if (cfg.mFps < 1 || cfg.mFps > 4) cfg.mFps = 4;
@@ -2362,7 +2362,7 @@ void saveCfg() {
   p.putBool("apv", cfg.aeroPriv);
 #ifdef FW_MINER
   p.putBool("mon", cfg.mOn); p.putBool("mpz", cfg.mPause); p.putBool("mclk", cfg.mClk); p.putString("mhost", cfg.mHost); p.putString("maddr", cfg.mAddr);
-  p.putInt("mport", cfg.mPort); p.putFloat("mdiff", cfg.mDiff); p.putInt("mduty", cfg.mDuty); p.putInt("mcore", cfg.mCore); p.putInt("mfps", cfg.mFps);
+  p.putInt("mport", cfg.mPort); p.putFloat("mdiff", cfg.mDiff); p.putInt("mduty", cfg.mDuty); p.putInt("mcore", cfg.mCore); p.putInt("mfps", cfg.mFps); p.putUInt("mcl", cfg.colMine);
 #endif
    p.putBool("c24", cfg.clk24); p.putInt("dfm", cfg.dateFmt); p.putInt("imk", cfg.idleMask); p.putInt("icy", cfg.idleCycle); p.putBool("irn", cfg.idleRand); p.putBool("iip", cfg.idleIp); p.putBool("ifl", cfg.idleFly); p.putInt("cnp", cfg.cntPos); p.putInt("l3m", cfg.l3Mode); p.putInt("l4m", cfg.l4Mode); p.putInt("alm", cfg.alMode); p.putBool("alc", cfg.alCode); p.putBool("als", cfg.alScroll); p.putInt("brw", cfg.border); p.putUInt("brc", cfg.colBorder);
   p.putInt("hop", cfg.hopSec); p.putInt("hpx", cfg.hopPx); p.putUInt("ctm", cfg.colTime); p.putUInt("cdt", cfg.colDate); p.putUInt("cst", cfg.colScan); p.putInt("ckr", cfg.clkRot);
@@ -4490,7 +4490,7 @@ void drawIdleClock() {
     dma->setTextColor(C(220, 80, 50)); dma->print(sb);
   } else if (mnTxt[0]) {                                   // mining progress takes the line for 10 s in every 15
     char mb[28]; strlcpy(mb, mnTxt, sizeof mb); int maxM = (W - radarW) / 6; if (maxM < 1) maxM = 1; if (maxM < (int)sizeof mb - 1) mb[maxM] = 0;
-    dma->setTextColor(C(0, 255, 120)); dma->print(mb);   // green
+    dma->setTextColor(hexC(cfg.colMine)); dma->print(mb);   // green unless you chose another color
   } else if (wxLine) {                                     // 2 panels, no room beside the clock: weather in text
     static const char *const WN[] = {"Sun", "PtCld", "Cloud", "Rain", "Snow", "Storm"};
     char wb[28], w2[24];
@@ -6056,6 +6056,7 @@ void sendSettings(const String &msg) {
   h += fld("Screen redraws per second while mining (1 to 4; 4 is normal)", "mfps", String(cfg.mFps), "number", "", "1");
   spgFlush(h, fl0, false);
   h += F("<h4>Where it shows</h4>");
+  h += colorFld("Mining text color on the clock screensaver", "mcl", cfg.colMine);
   h += chk("Show mining progress under the clock on the clock screensaver (a few seconds out of every fifteen)", "mclk", cfg.mClk);
   h += F("<p><small>For a full miner screen, tick Bitcoin miner status under Screensaver on the Display tab. The System page shows the same numbers.</small></p>");
   h += String("<p><small>Right now: ") + esc(mnSummary()) + "</small></p>";
@@ -6416,6 +6417,7 @@ void saveSettingsFromForm() {
     if (server.hasArg("maddr")) { String v = mnCleanText(server.arg("maddr"), true); if (v.length() <= 90) cfg.mAddr = v; }
     cfg.mPort = (int)num("mport", 1, 65535, cfg.mPort); cfg.mDuty = (int)num("mduty", 10, 100, cfg.mDuty);
     cfg.mCore = server.arg("mcore").toInt() == 1 ? 1 : 0; cfg.mFps = (int)num("mfps", 1, 4, cfg.mFps); cfg.mDiff = num("mdiff", 0.0001f, 1000000.0f, cfg.mDiff);
+    cfg.colMine = hexArg("mcl", cfg.colMine);
     if (wasOn != cfg.mOn || oh != cfg.mHost || oa != cfg.mAddr || op != cfg.mPort || od != cfg.mDiff) mnReconnect = true;
   }
 #endif
@@ -6691,7 +6693,7 @@ String exportSettings(bool secrets) {
   d["gnd"] = cfg.showGround; d["logp"] = cfg.logOnPanel; d["rdr"] = cfg.showRadar; d["route"] = cfg.needRoute;
   d["hc"] = cfg.hideComm; d["hm"] = cfg.hideMil; d["hp"] = cfg.hidePriv; d["fsp"] = cfg.fnSpace; d["alm"] = cfg.alMode; d["alc"] = cfg.alCode; d["l3m"] = cfg.l3Mode; d["l4m"] = cfg.l4Mode; d["als"] = cfg.alScroll; d["apv"] = cfg.aeroPriv;
 #ifdef FW_MINER
-  d["mon"] = cfg.mOn; d["mpz"] = cfg.mPause; d["mclk"] = cfg.mClk; d["mhost"] = cfg.mHost; d["maddr"] = cfg.mAddr; d["mport"] = cfg.mPort; d["mdiff"] = cfg.mDiff; d["mduty"] = cfg.mDuty; d["mcore"] = cfg.mCore; d["mfps"] = cfg.mFps;
+  d["mcl"] = cfg.colMine; d["mon"] = cfg.mOn; d["mpz"] = cfg.mPause; d["mclk"] = cfg.mClk; d["mhost"] = cfg.mHost; d["maddr"] = cfg.mAddr; d["mport"] = cfg.mPort; d["mdiff"] = cfg.mDiff; d["mduty"] = cfg.mDuty; d["mcore"] = cfg.mCore; d["mfps"] = cfg.mFps;
 #endif
    d["cnp"] = cfg.cntPos;
   d["nen"] = cfg.nightOn; d["nst"] = cfg.nightStart; d["nnd"] = cfg.nightEnd; d["nbr"] = cfg.nightBri;
@@ -6724,7 +6726,7 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   setB("hc", cfg.hideComm); setB("hm", cfg.hideMil); setB("hp", cfg.hidePriv); setB("fsp", cfg.fnSpace); setI("alm", cfg.alMode, 0, 2); setB("alc", cfg.alCode); setB("apv", cfg.aeroPriv);
 #ifdef FW_MINER
   setB("mon", cfg.mOn); setB("mpz", cfg.mPause); setB("mclk", cfg.mClk); setS("mhost", cfg.mHost); setS("maddr", cfg.mAddr);
-  setI("mport", cfg.mPort, 1, 65535); setF("mdiff", cfg.mDiff, 0.0001f, 1000000.0f); setI("mduty", cfg.mDuty, 10, 100); setI("mcore", cfg.mCore, 0, 1); setI("mfps", cfg.mFps, 1, 4);
+  setU("mcl", cfg.colMine); setI("mport", cfg.mPort, 1, 65535); setF("mdiff", cfg.mDiff, 0.0001f, 1000000.0f); setI("mduty", cfg.mDuty, 10, 100); setI("mcore", cfg.mCore, 0, 1); setI("mfps", cfg.mFps, 1, 4);
   mnReconnect = true;
 #endif
    setI("l3m", cfg.l3Mode, 0, 1); setI("l4m", cfg.l4Mode, 0, 1); setB("als", cfg.alScroll); setI("cnp", cfg.cntPos, 0, 1);

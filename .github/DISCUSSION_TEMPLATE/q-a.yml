@@ -5,7 +5,7 @@ body:
     id: version
     attributes:
       label: Firmware version and board
-      description: For example 20261222f on ESP32, or 20261222f-S3.
+      description: For example 20261222g on ESP32, or 20261222g-S3.
   - type: textarea
     id: question
     attributes:
