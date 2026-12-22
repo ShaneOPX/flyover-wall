@@ -13,7 +13,7 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
-// (20261221c) No change in this ESP32 build apart from the version number: the new optional Bitcoin miner is ESP32-S3 only.
+// (20261222a) No change in this ESP32 build apart from the version number: the new optional Bitcoin miner is ESP32-S3 only.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
@@ -1696,7 +1696,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261221c"
+#define FW_VERSION  "20261222a"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -2567,7 +2567,7 @@ void aeroLookup(Info *info) {                 // one try now, one more try 60 s 
 }
 
 // Optional free route lookup (adsbdb.com, terms bit 128). true = adsbdb answered (a route, or "unknown callsign").
-static bool adsbFetch(Info *info) {
+static bool adsbFetch(Info *info, float plat, float plon) {
   WiFiClientSecure client; client.setInsecure();
   HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(10000);
   String url = String("https://api.adsbdb.com/v0/callsign/") + info->call;
@@ -2584,8 +2584,8 @@ static bool adsbFetch(Info *info) {
   JsonDocument filter;
   JsonObject f = filter["response"]["flightroute"].to<JsonObject>();
   f["callsign_iata"] = true; f["airline"]["iata"] = true;
-  f["origin"]["iata_code"] = true; f["origin"]["municipality"] = true;
-  f["destination"]["iata_code"] = true; f["destination"]["municipality"] = true;
+  f["origin"]["iata_code"] = true; f["origin"]["municipality"] = true; f["origin"]["latitude"] = true; f["origin"]["longitude"] = true;
+  f["destination"]["iata_code"] = true; f["destination"]["municipality"] = true; f["destination"]["latitude"] = true; f["destination"]["longitude"] = true;
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, body, DeserializationOption::Filter(filter));
   body = "";
@@ -2593,6 +2593,12 @@ static bool adsbFetch(Info *info) {
   JsonObject r = doc["response"]["flightroute"];
   const char *o = r["origin"]["iata_code"] | "", *d = r["destination"]["iata_code"] | "";
   if (!o[0] || !d[0]) return true;                         // adsbdb knows the callsign but has no route
+  // The table is by callsign, and airlines reuse flight numbers, so the route can be another day's. Keep it only if this plane is near the path.
+  if (!r["origin"]["latitude"].isNull() && !r["destination"]["latitude"].isNull() && (plat != 0 || plon != 0)) {
+    float oLa = r["origin"]["latitude"], oLo = r["origin"]["longitude"], dLa = r["destination"]["latitude"], dLo = r["destination"]["longitude"];
+    float leg = distMiles(oLa, oLo, dLa, dLo), via = distMiles(plat, plon, oLa, oLo) + distMiles(plat, plon, dLa, dLo);
+    if (via > leg * 1.25f + 60.0f) { dbg("   adsbdb %s: %s>%s does not fit this plane (%.0f mi via, %.0f mi leg), ignored\n", info->call, o, d, via, leg); return true; }
+  }
   strlcpy(info->orig, o, sizeof info->orig); strlcpy(info->dest, d, sizeof info->dest);
   if (!info->identIata[0]) strlcpy(info->identIata, r["callsign_iata"] | "", sizeof info->identIata);
   if (!info->airline[0]) strlcpy(info->airline, r["airline"]["iata"] | "", sizeof info->airline);
@@ -2601,9 +2607,9 @@ static bool adsbFetch(Info *info) {
   dbg("   adsbdb %s: %s>%s\n", info->call, info->orig, info->dest);
   return true;
 }
-static void adsbLookup(Info *in) {                          // one try now, one more 60 s later after a network or server error
+static void adsbLookup(Info *in, float plat, float plon) {                          // one try now, one more 60 s later after a network or server error
   in->adsb++; in->when = millis(); aeroLastCall = millis();
-  bool ok = adsbFetch(in);
+  bool ok = adsbFetch(in, plat, plon);
   if (ok || in->adsb >= 2) { in->adsb = 2; in->done = true; }
 }
 
@@ -2833,7 +2839,7 @@ void serviceLookups() {
     if (in && !in->done && priv) { in->done = true; continue; }   // private N-number: no lookup, no route
     if (in && ab && !priv && in->adsb < 2 && (in->done ? in->orig[0] == '?' : !fa) && (in->adsb == 0 || millis() - in->when > 60000UL)) {
       dbg("  adsbdb lookup %s\n", in->call);
-      adsbLookup(in);
+      adsbLookup(in, planes[i].lat, planes[i].lon);
       return;
     }
     if (in && !in->done && !cap && (fa || !ab) && (in->tries == 0 || millis() - in->when > 60000UL)) {
