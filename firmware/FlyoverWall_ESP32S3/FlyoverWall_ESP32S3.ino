@@ -16,7 +16,7 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
-// (20261222d-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
+// (20261222e-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
@@ -165,6 +165,7 @@
 #include <esp_ota_ops.h>
 #include <esp_partition.h>
 #include <esp_system.h>
+#include <esp_freertos_hooks.h>   // idle hooks: how busy each processor core is
 #include <Wire.h>                 // I2C for the optional light sensor
 // type declared up here: the Arduino IDE puts function prototypes above the first function, and spDrawGame needs it
 struct SpGame {
@@ -1702,7 +1703,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261222d-S3"
+#define FW_VERSION  "20261222e-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -2605,7 +2606,8 @@ void dataLoad() {
   p.end();
 }
 void dataReset() { memset(dctr, 0, sizeof dctr); dataSince = 0; dataRoll(); dataDirty = true; dataSave(); }
-void dataTick() { if (dataDirty && millis() - dataSavedAt > DATA_SAVE_MS) dataSave(); if (missDirty && millis() - missSavedAt > MISS_SAVE_MS) missSave(); if (flyDirty && millis() - flySavedAt > FLY_SAVE_MS) flySave(); flyTick(); }
+void cpuTick();
+void dataTick() { cpuTick(); if (dataDirty && millis() - dataSavedAt > DATA_SAVE_MS) dataSave(); if (missDirty && millis() - missSavedAt > MISS_SAVE_MS) missSave(); if (flyDirty && millis() - flySavedAt > FLY_SAVE_MS) flySave(); flyTick(); }
 size_t httpRx(HTTPClient &h) { int s = h.getSize(); return s > 0 ? (size_t)s : 0; }   // body size an error answer announced (0 = unknown)
 class CountStream : public Stream {                        // hands a stream on unchanged and counts the bytes read
  public:
@@ -2653,6 +2655,27 @@ unsigned long osNextPoll = 0;
 unsigned long aeroLastCall = 0;
 unsigned long aeroDayStart = 0;
 int aeroCallsToday = 0;
+int adsbToday = 0;                                         // free adsbdb route lookups today (resets with the FlightAware counter)
+// ---- processor use, worked out from the idle tasks: the busier a core is, the less often its idle task runs ----
+static volatile uint32_t cpuIdle[2] = {0, 0};
+static bool IRAM_ATTR cpuIdle0() { cpuIdle[0]++; return false; }
+static bool IRAM_ATTR cpuIdle1() { cpuIdle[1]++; return false; }
+uint8_t cpuPct[2] = {0, 0};
+static uint32_t cpuRef[2] = {1, 1};                        // the most idle-task runs per second seen so far = a core with nothing to do
+void cpuStart() { esp_register_freertos_idle_hook_for_cpu(cpuIdle0, 0); esp_register_freertos_idle_hook_for_cpu(cpuIdle1, 1); }
+void cpuTick() {                                           // every 2 s
+  static unsigned long last = 0; static uint32_t prev[2] = {0, 0};
+  unsigned long now = millis();
+  if (!last) { last = now; prev[0] = cpuIdle[0]; prev[1] = cpuIdle[1]; return; }
+  if (now - last < 2000UL) return;
+  uint32_t dt = now - last; last = now;
+  for (int c = 0; c < 2; c++) {
+    uint32_t cur = cpuIdle[c], d = cur - prev[c]; prev[c] = cur;
+    uint32_t rate = (uint32_t)((uint64_t)d * 1000 / dt);
+    if (rate > cpuRef[c]) cpuRef[c] = rate;
+    cpuPct[c] = (uint8_t)(100 - (uint64_t)rate * 100 / cpuRef[c]);
+  }
+}
 
 String urlEncode(const String &s) {
   String o; char b[4];
@@ -2895,7 +2918,7 @@ static bool adsbFetch(Info *info, float plat, float plon) {
   return true;
 }
 static void adsbLookup(Info *in, float plat, float plon) {                          // one try now, one more 60 s later after a network or server error
-  in->adsb++; in->when = millis(); aeroLastCall = millis();
+  in->adsb++; in->when = millis(); aeroLastCall = millis(); adsbToday++;
   bool ok = adsbFetch(in, plat, plon);
   if (ok || in->adsb >= 2) { in->adsb = 2; in->done = true; }
 }
@@ -3114,7 +3137,7 @@ void pollOpenSky() {
 
 // Called every loop: does at most one FlightAware lookup, 7+ s apart (limit is 10/min).
 void serviceLookups() {
-  if (millis() - aeroDayStart > 86400000UL) { aeroDayStart = millis(); aeroCallsToday = 0; }
+  if (millis() - aeroDayStart > 86400000UL) { aeroDayStart = millis(); aeroCallsToday = 0; adsbToday = 0; }
   if (millis() - aeroLastCall < 7000) return;
   bool cap = aeroCallsToday >= cfg.aeroCap, ab = (cfg.terms & 128) != 0;
   if (cap && !ab) return;
@@ -5311,12 +5334,12 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
     if (cfg.showProg && routeOk && lnX0 >= 0) {            // dotted line for the whole trip, green over the part already flown
       const int ly = 39 - cs; float pr = progressNow(in);
       uint16_t dot = C(140, 140, 140), grn = C(0, 220, 0);
-      lnX1 = dma->width() - cfg.border - 1;                // the journey line runs to the far right edge
+      lnX1 = dma->width() - cfg.border - 1 - 4;            // the journey line runs to the right, leaving a 4 pixel margin like the space above and below
       int done = pr < 0 ? 0 : (int)((lnX1 - lnX0 + 1) * pr / 100.0f + 0.5f);
       for (int x = lnX0; x <= lnX1; x++) { if (x - lnX0 < done) dma->drawPixel(x, ly, grn); else if (((x - lnX0) & 1) == 0) dma->drawPixel(x, ly, dot); }
     }
     if (cityOn && lnX0 >= 0) {                              // smallest print: 3 x 5 pixel capitals, one row below the line
-      uint16_t nc = C(150, 150, 150); int rb = dma->width() - cfg.border - 1;
+      uint16_t nc = C(150, 150, 150); int rb = dma->width() - cfg.border - 1 - 4;   // same right margin as the journey line
       char nb[17];
       int nmax = ((rb - oX + 1) - 4) / 8; if (nmax > 15) nmax = 15;     // each name gets half the width
       if (nmax > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, nmax + 1); drawMicro(oX, 41 - cs, nb, nc); }                       // origin: left edge
@@ -5769,9 +5792,15 @@ bool checkAuth() { flipTouched = true; return server.authenticate(OTA_USER, cfg.
 // ---------- settings page ----------
 String usageHtml() {                                       // credit counter shown on the settings and log pages
   unsigned long used = millis() - aeroDayStart, left = used > 86400000UL ? 0 : 86400000UL - used;
-  char b[330];
-  snprintf(b, sizeof b, "<p style='background:#eef;padding:.5em;border-radius:4px;font-size:.9em'><b>Usage</b><br>OpenSky credits left today: %s &middot; checks since boot: %d<br>FlightAware lookups: %d of %d allowed &middot; counter resets in %lu h %lu min</p>",
-           osCreditsLeft >= 0 ? String(osCreditsLeft).c_str() : "not known yet", osPolls, aeroCallsToday, cfg.aeroCap, left / 3600000UL, (left / 60000UL) % 60);
+  String b = String("<p style='background:#eef;padding:.5em;border-radius:4px;font-size:.9em'><b>Usage</b><br>OpenSky credits left today: ") + (osCreditsLeft >= 0 ? String(osCreditsLeft) : String("not known yet")) + " &middot; checks since boot: " + osPolls
+    + "<br>FlightAware lookups: " + aeroCallsToday + " of " + cfg.aeroCap + " allowed &middot; counter resets in " + (left / 3600000UL) + " h " + ((left / 60000UL) % 60) + " min"
+    + "<br>Free route lookups (adsbdb): " + ((cfg.terms & 128) ? String(adsbToday) + " today" : String("off"));
+#ifdef FW_MINER
+  b += "<br>Bitcoin miner: " + esc(mnSummary());
+#endif
+  b += String("<br>Processor use: core 0 ") + cpuPct[0] + "%, core 1 " + cpuPct[1] + "% (estimate)"
+    + "<br>Memory free: " + fmtBytes(ESP.getFreeHeap()) + ", lowest " + fmtBytes(ESP.getMinFreeHeap()) + ", largest block " + fmtBytes(ESP.getMaxAllocHeap())
+    + (ESP.getPsramSize() ? String(", extra memory free ") + fmtBytes(ESP.getFreePsram()) : String("")) + "</p>";
   String o = "";
   if (!logoReady) o += "<p style='background:#fdd;padding:.5em;border-radius:4px'><b>Logo storage could not be read.</b> Your saved logos have not been erased. If a restart does not fix it, you can <form method='POST' action='/logos/format' style='display:inline' onsubmit=\"return confirm('Erase all saved logos and format the storage?')\"><button type='submit'>format it (erases logos)</button></form></p>";
   if (!cfg.obDone) o += "<p style='background:#def;padding:.5em;border-radius:4px'><b>Setup is not finished.</b> <a href='/setup?s=0'>Continue setup</a></p>";
@@ -5779,7 +5808,7 @@ String usageHtml() {                                       // credit counter sho
   if (cfg.webPass == DEF_WEB_PASS) o += "<p style='background:#fdd;padding:.5em;border-radius:4px'><b>Change the password.</b> This board still uses the factory password. <a href='/password'>Change it now</a></p>";
   if (!cfg.osId.length() || !cfg.osSecret.length()) o += "<p style='background:#ffd;padding:.5em;border-radius:4px'>No OpenSky keys yet. Add your own on <a href='/settings'>Settings</a> (see <a href='/about'>About</a>).</p>";
   if (!cfg.aeroKey.length()) o += "<p style='background:#ffd;padding:.5em;border-radius:4px'>No FlightAware key yet, so routes and tracked flights are off. Add yours on <a href='/settings'>Settings</a>.</p>";
-  return o + String(b);
+  return o + b;
 }
 String esc(String s) { s.replace("&", "&amp;"); s.replace("<", "&lt;"); s.replace(">", "&gt;"); s.replace("\"", "&quot;"); return s; }
 String fld(const char *label, const char *name, const String &val, const char *type, const char *ph, const char *step) {
@@ -6243,6 +6272,7 @@ void sendSystemPage(const String &msg) {
        "Room left for new code: <b>" + (slot > sk ? fmtBytes(slot - sk) : String("none")) + "</b>"
        + (tight ? " <span class='warn'>(getting full)</span>" : "") + "</td></tr>";
   row("Free memory now", fmtBytes(freeHeap));
+  row("Processor use (estimate)", String("core 0 ") + cpuPct[0] + "%, core 1 " + cpuPct[1] + "%");
 #ifdef FW_MINER
   row("Bitcoin miner", esc(mnSummary()));
 #endif
@@ -7615,6 +7645,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (cfg.ssid.length() == 0 || cfg.ssid == "YOUR_WIFI_NAME") WiFi.begin();   // reuse the Wi-Fi the board already knows
   else WiFi.begin(cfg.ssid.c_str(), cfg.pass.c_str());
+  cpuStart();
   startMiner();
   drawStatus();
 }
