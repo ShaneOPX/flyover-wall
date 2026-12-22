@@ -13,7 +13,7 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
-// (20261222a) No change in this ESP32 build apart from the version number: the new optional Bitcoin miner is ESP32-S3 only.
+// (20261222b) No change in this ESP32 build apart from the version number: the new optional Bitcoin miner is ESP32-S3 only.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
@@ -1696,7 +1696,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261222a"
+#define FW_VERSION  "20261222b"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -2594,16 +2594,23 @@ static bool adsbFetch(Info *info, float plat, float plon) {
   const char *o = r["origin"]["iata_code"] | "", *d = r["destination"]["iata_code"] | "";
   if (!o[0] || !d[0]) return true;                         // adsbdb knows the callsign but has no route
   // The table is by callsign, and airlines reuse flight numbers, so the route can be another day's. Keep it only if this plane is near the path.
+  float pgPct = -1, pgLeg = 0;                            // journey progress worked out from where the plane is (adsbdb gives none)
   if (!r["origin"]["latitude"].isNull() && !r["destination"]["latitude"].isNull() && (plat != 0 || plon != 0)) {
     float oLa = r["origin"]["latitude"], oLo = r["origin"]["longitude"], dLa = r["destination"]["latitude"], dLo = r["destination"]["longitude"];
     float leg = distMiles(oLa, oLo, dLa, dLo), via = distMiles(plat, plon, oLa, oLo) + distMiles(plat, plon, dLa, dLo);
     if (via > leg * 1.25f + 60.0f) { dbg("   adsbdb %s: %s>%s does not fit this plane (%.0f mi via, %.0f mi leg), ignored\n", info->call, o, d, via, leg); return true; }
+    float a = distMiles(plat, plon, oLa, oLo), b = distMiles(plat, plon, dLa, dLo);
+    if (a + b > 1) { pgPct = 100.0f * a / (a + b); pgLeg = leg; }
   }
   strlcpy(info->orig, o, sizeof info->orig); strlcpy(info->dest, d, sizeof info->dest);
   if (!info->identIata[0]) strlcpy(info->identIata, r["callsign_iata"] | "", sizeof info->identIata);
   if (!info->airline[0]) strlcpy(info->airline, r["airline"]["iata"] | "", sizeof info->airline);
   cityCopy(info->ocity, sizeof info->ocity, r["origin"]["municipality"] | "");
   cityCopy(info->dcity, sizeof info->dcity, r["destination"]["municipality"] | "");
+  if (pgPct >= 0) {
+    info->prog = (uint8_t)constrain((int)(pgPct + 0.5f), 0, 100); info->eteMin = (uint16_t)constrain((int)(pgLeg / 7.5f), 1, 900);   // trip time guessed at 450 mph so the bar keeps moving
+    time_t tn = time(nullptr); info->progAt = tn > 1700000000 ? (uint32_t)tn : 0;
+  }
   dbg("   adsbdb %s: %s>%s\n", info->call, info->orig, info->dest);
   return true;
 }
@@ -4796,7 +4803,7 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
   }
   const bool cUnder = cfg.cntPos == 1 && total > 1;
   const bool cityOn = cfg.showCity && !card && in && in->done && (in->ocity[0] || in->dcity[0]);   // names do not fit above the tracked-flight cards
-  const int d3 = cityOn ? 3 : 0, d4 = cityOn ? 1 : 0;     // the two bottom lines move down to make room
+  const int d3 = 0, d4 = 0, cs = cityOn ? 7 : 0;           // with city names the airport codes, journey line and names move up 7 pixels into the empty band under the flight number
   int maxc = TW / 6 - ((total > 1 && !cUnder) ? 3 : 0);   // characters that fit, keeping clear of a top-right counter
   char fnn[14]; strlcpy(fnn, fn, sizeof fnn);              // flight number, with or without the 2-letter airline code
   if (!cfg.alCode && al && al != &PRIVATE_AC && strlen(fnn) > 3 && (fnn[2] == ' ' || isdigit((unsigned char)fnn[2]))) {
@@ -4856,25 +4863,25 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
       if (block) { dma->setFont(NULL); dma->setTextWrap(true); }
     }
     if (block) {                                            // blocky built-in font: size 3 on 3 panels, size 2 on 2 panels
-      int sz = cp ? 2 : 3, cw = sz * 6, gap = cp ? 2 : 3, ty = cp ? 20 : 16, x0 = cp ? TX : TX - 3;
+      int sz = cp ? 2 : 3, cw = sz * 6, gap = cp ? 2 : 3, ty = (cp ? 20 : 16) - cs, x0 = cp ? TX : TX - 3;
       dma->setTextSize(sz); dma->setTextColor(cc);
       dma->setCursor(x0, ty);  dma->print(o);
-      drawPlaneIcon(x0 + 3 * cw + gap, cp ? ty + 6 : 25, ic);
+      drawPlaneIcon(x0 + 3 * cw + gap, cp ? ty + 6 : 25 - cs, ic);
       dma->setCursor(x0 + 3 * cw + gap + 12 + gap, ty); dma->print(d);
       oX = x0; dX = x0 + 3 * cw + gap + 12 + gap; lnX0 = x0; lnX1 = dX + 3 * cw - 1;
     } else {
       dma->setTextColor(cc);                                // (the smooth fonts used to skip this and showed the last color drawn)
       int sx = TX;                                          // left edge shared with the airline line and the bottom lines
-      dma->setCursor(sx - bx1, BASE[fi]);  dma->print(o);   // minus the letter's own left gap so the ink starts at sx
-      drawPlaneIcon(sx + wo + gp, BASE[fi] - 12, ic);
-      dma->setCursor(sx + wo + gp + 12 + gp - bx2, BASE[fi]); dma->print(d);
+      dma->setCursor(sx - bx1, BASE[fi] - cs);  dma->print(o);   // minus the letter's own left gap so the ink starts at sx
+      drawPlaneIcon(sx + wo + gp, BASE[fi] - 12 - cs, ic);
+      dma->setCursor(sx + wo + gp + 12 + gp - bx2, BASE[fi] - cs); dma->print(d);
       dma->setFont(NULL);
       dma->setTextWrap(true);
       oX = sx; dX = sx + wo + gp + 12 + gp; lnX0 = sx; lnX1 = dX + wd - 1;
     }
     const bool routeOk = strcmp(o, "---") != 0 && strcmp(d, "---") != 0;
     if (cfg.showProg && routeOk && lnX0 >= 0) {            // dotted line for the whole trip, green over the part already flown
-      const int ly = 39; float pr = progressNow(in);
+      const int ly = 39 - cs; float pr = progressNow(in);
       int done = pr < 0 ? 0 : (int)((lnX1 - lnX0 + 1) * pr / 100.0f + 0.5f);
       uint16_t dot = C(140, 140, 140), grn = C(0, 220, 0);
       for (int x = lnX0; x <= lnX1; x++) { if (x - lnX0 < done) dma->drawPixel(x, ly, grn); else if (((x - lnX0) & 1) == 0) dma->drawPixel(x, ly, dot); }
@@ -4882,8 +4889,8 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
     if (cityOn && lnX0 >= 0) {                              // smallest print: 3 x 5 pixel capitals, one row below the line
       uint16_t nc = C(150, 150, 150); int rb = dma->width() - cfg.border - 1;
       char nb[17];
-      int no = (dX - 4 - oX + 1) / 4; if (no > 15) no = 15; if (no > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, no + 1); drawMicro(oX, 41, nb, nc); }
-      int nd = (rb - dX + 1) / 4; if (nd > 15) nd = 15; if (nd > 0 && in->dcity[0]) { strlcpy(nb, in->dcity, nd + 1); drawMicro(dX, 41, nb, nc); }
+      int no = (dX - 4 - oX + 1) / 4; if (no > 15) no = 15; if (no > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, no + 1); drawMicro(oX, 41 - cs, nb, nc); }
+      int nd = (rb - dX + 1) / 4; if (nd > 15) nd = 15; if (nd > 0 && in->dcity[0]) { strlcpy(nb, in->dcity, nd + 1); drawMicro(dX, 41 - cs, nb, nc); }
     }
   }
 
@@ -5513,7 +5520,7 @@ void sendSettings(const String &msg) {
   spgFlush(h, fl0, false);
   h += chk("Show climb or descent rate (fpm, or m/min) instead of speed while climbing or descending", "svr", cfg.showVr);
   spgFlush(h, fl0, false);
-  h += chk("Show city names under the airport codes (smallest print; the two bottom lines move down a little)", "scy", cfg.showCity);
+  h += chk("Show city names under the airport codes (smallest print; the airport codes and line move up a little to make room)", "scy", cfg.showCity);
   spgFlush(h, fl0, false);
   h += chk((String("Show today's weather beside the clock screensaver (icon, high, low and chance of rain or snow). Weather comes from Open-Meteo.com") + ((cfg.terms & 8) ? "." : ". <b>It stays off until you accept their terms on the <a href='/terms'>Terms page</a>.</b>")).c_str(), "wxo", cfg.wxOn);
   spgFlush(h, fl0, false);
