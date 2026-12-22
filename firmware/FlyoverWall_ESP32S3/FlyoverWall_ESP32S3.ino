@@ -16,7 +16,7 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
-// (20261222e-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
+// (20261222f-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
@@ -1703,7 +1703,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261222e-S3"
+#define FW_VERSION  "20261222f-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -2082,6 +2082,7 @@ struct Cfg {
   uint32_t colCity, colIcon;               // city pair and airplane icon colors
   int hopSec, hopPx;                       // idle clock: jump every hopSec seconds by hopPx pixels (0 = glide smoothly)
   uint32_t colTime, colDate, colScan;      // idle clock colors as 0xRRGGBB
+  int clkRot;                              // clock time color: 0 fixed, 1 changes every hour (rainbow order), 2 changes every hour (random)
   bool showGround, logOnPanel, showRadar, needRoute;
   String osId, osSecret, aeroKey, ssid, pass;
   int panels;                              // 2 or 3 panels
@@ -2313,6 +2314,7 @@ void loadCfg() {
   cfg.border = p.getInt("brw", 0); if (cfg.border < 0 || cfg.border > 3) cfg.border = 0; cfg.colBorder = p.getUInt("brc", 0x00A0FF);
   cfg.hopSec = p.getInt("hop", DEF_HOP_SECONDS); cfg.hopPx = p.getInt("hpx", DEF_HOP_PIXELS);
   cfg.colTime = p.getUInt("ctm", DEF_COL_TIME); cfg.colDate = p.getUInt("cdt", DEF_COL_DATE); cfg.colScan = p.getUInt("cst", DEF_COL_SCAN);
+  cfg.clkRot = p.getInt("ckr", 0); if (cfg.clkRot < 0 || cfg.clkRot > 2) cfg.clkRot = 0;
   cfg.showGround = p.getBool("gnd", DEF_SHOW_ON_GROUND);
   cfg.logOnPanel = p.getBool("logp", DEF_LOG_ON_PANEL);
   cfg.showRadar = p.getBool("rdr", DEF_IDLE_SHOW_RADAR);
@@ -2363,7 +2365,7 @@ void saveCfg() {
   p.putInt("mport", cfg.mPort); p.putFloat("mdiff", cfg.mDiff); p.putInt("mduty", cfg.mDuty); p.putInt("mcore", cfg.mCore); p.putInt("mfps", cfg.mFps);
 #endif
    p.putBool("c24", cfg.clk24); p.putInt("dfm", cfg.dateFmt); p.putInt("imk", cfg.idleMask); p.putInt("icy", cfg.idleCycle); p.putBool("irn", cfg.idleRand); p.putBool("iip", cfg.idleIp); p.putBool("ifl", cfg.idleFly); p.putInt("cnp", cfg.cntPos); p.putInt("l3m", cfg.l3Mode); p.putInt("l4m", cfg.l4Mode); p.putInt("alm", cfg.alMode); p.putBool("alc", cfg.alCode); p.putBool("als", cfg.alScroll); p.putInt("brw", cfg.border); p.putUInt("brc", cfg.colBorder);
-  p.putInt("hop", cfg.hopSec); p.putInt("hpx", cfg.hopPx); p.putUInt("ctm", cfg.colTime); p.putUInt("cdt", cfg.colDate); p.putUInt("cst", cfg.colScan);
+  p.putInt("hop", cfg.hopSec); p.putInt("hpx", cfg.hopPx); p.putUInt("ctm", cfg.colTime); p.putUInt("cdt", cfg.colDate); p.putUInt("cst", cfg.colScan); p.putInt("ckr", cfg.clkRot);
   p.putBool("gnd", cfg.showGround); p.putBool("logp", cfg.logOnPanel); p.putBool("rdr", cfg.showRadar); p.putBool("route", cfg.needRoute);
   p.putString("osId", cfg.osId); p.putString("osSec", cfg.osSecret); p.putString("aero", cfg.aeroKey);
   p.putString("tz", cfg.tz); p.putString("tzn", cfg.tzName); p.putBool("obd", cfg.obDone);
@@ -4452,7 +4454,12 @@ void drawIdleClock() {
   if (radarW) drawRadar(bx + 10, by + 18, 10);
   int tx = bx + radarW;
   char buf[24];
-  dma->setTextColor(hexC(cfg.colTime));
+  uint32_t tcol = cfg.colTime;
+  if (cfg.clkRot && haveTime) {                            // optional: a new color every hour
+    static const uint32_t PAL[12] = {0xFF3030, 0xFF8000, 0xFFD000, 0x90FF00, 0x20FF40, 0x00FFB0, 0x00D0FF, 0x2080FF, 0x6060FF, 0xB040FF, 0xFF40E0, 0xFF4090};
+    tcol = PAL[cfg.clkRot == 1 ? t.tm_hour % 12 : (unsigned)((((unsigned long)(t.tm_yday * 24 + t.tm_hour + 3)) * 2654435761UL) >> 20) % 12];
+  }
+  dma->setTextColor(hexC(tcol));
   if (tf == 0) { dma->setTextSize(2); dma->setCursor(tx, by); }
   if (haveTime) {
     if (cfg.clk24) snprintf(buf, sizeof buf, "%02d:%02d", t.tm_hour, t.tm_min);
@@ -4483,7 +4490,7 @@ void drawIdleClock() {
     dma->setTextColor(C(220, 80, 50)); dma->print(sb);
   } else if (mnTxt[0]) {                                   // mining progress takes the line for 10 s in every 15
     char mb[28]; strlcpy(mb, mnTxt, sizeof mb); int maxM = (W - radarW) / 6; if (maxM < 1) maxM = 1; if (maxM < (int)sizeof mb - 1) mb[maxM] = 0;
-    dma->setTextColor(C(255, 140, 0)); dma->print(mb);
+    dma->setTextColor(C(0, 255, 120)); dma->print(mb);   // green
   } else if (wxLine) {                                     // 2 panels, no room beside the clock: weather in text
     static const char *const WN[] = {"Sun", "PtCld", "Cloud", "Rain", "Snow", "Storm"};
     char wb[28], w2[24];
@@ -6147,6 +6154,7 @@ void sendSettings(const String &msg) {
   h += colorFld("Airplane icon color", "cic", cfg.colIcon);
   spgFlush(h, fl0, false);
   h += colorFld("Clock time color", "ctm", cfg.colTime);
+  h += String("<label>Clock time color changes<select name='ckr'><option value='0'") + (cfg.clkRot == 0 ? " selected" : "") + ">Never (use the color above)</option><option value='1'" + (cfg.clkRot == 1 ? " selected" : "") + ">Every hour, rainbow order (ignores the color above)</option><option value='2'" + (cfg.clkRot == 2 ? " selected" : "") + ">Every hour, random (ignores the color above)</option></select></label>";
   spgFlush(h, fl0, false);
   h += colorFld("Clock date color", "cdt", cfg.colDate);
   spgFlush(h, fl0, false);
@@ -6448,7 +6456,7 @@ void saveSettingsFromForm() {
   { int ob = cfg.border; uint32_t oc = cfg.colBorder; cfg.border = (int)num("brw", 0, 3, cfg.border); cfg.colBorder = hexArg("brc", cfg.colBorder);
     if (ob != cfg.border || oc != cfg.colBorder) dma->clearScreen(); }   // old frame must not linger
   planeKey[0] = 0; idleKey[0] = 0; idleLast = -1;          // redraw with the new look
-  cfg.colTime = hexArg("ctm", cfg.colTime); cfg.colDate = hexArg("cdt", cfg.colDate); cfg.colScan = hexArg("cst", cfg.colScan);
+  cfg.colTime = hexArg("ctm", cfg.colTime); cfg.colDate = hexArg("cdt", cfg.colDate); cfg.colScan = hexArg("cst", cfg.colScan); if (server.hasArg("ckr")) cfg.clkRot = constrain(server.arg("ckr").toInt(), 0, 2);
   cfg.showGround = server.hasArg("gnd"); cfg.needRoute = server.hasArg("route"); cfg.logOnPanel = server.hasArg("logp"); cfg.showRadar = server.hasArg("rdr");
   if (server.arg("osId").length()) cfg.osId = server.arg("osId");
   if (server.arg("osSec").length()) cfg.osSecret = server.arg("osSec");
@@ -6688,7 +6696,7 @@ String exportSettings(bool secrets) {
    d["cnp"] = cfg.cntPos;
   d["nen"] = cfg.nightOn; d["nst"] = cfg.nightStart; d["nnd"] = cfg.nightEnd; d["nbr"] = cfg.nightBri;
   d["tfn"] = cfg.timeFont; d["cfn"] = cfg.cityFont; d["ccy"] = cfg.colCity; d["cic"] = cfg.colIcon;
-  d["brw"] = cfg.border; d["brc"] = cfg.colBorder; d["ctm"] = cfg.colTime; d["cdt"] = cfg.colDate; d["cst"] = cfg.colScan;
+  d["brw"] = cfg.border; d["brc"] = cfg.colBorder; d["ctm"] = cfg.colTime; d["cdt"] = cfg.colDate; d["cst"] = cfg.colScan; d["ckr"] = cfg.clkRot;
   d["alias"] = cfg.alias; d["fence"] = cfg.fence; d["mina"] = cfg.minAlt; d["maxa"] = cfg.maxAlt; d["minm"] = cfg.minMph; d["maxm"] = cfg.maxMph; d["cat"] = cfg.catMask; d["unt"] = cfg.units; d["svr"] = cfg.showVr; d["wxo"] = cfg.wxOn; d["scy"] = cfg.showCity; d["spg"] = cfg.showProg;
   d["trkl"] = cfg.trkList; d["trkw"] = cfg.trkWinH; d["trkv"] = cfg.trkLiveMin;
   d["spe"] = cfg.spEvery; d["ste"] = cfg.stEvery; d["spl"] = cfg.spLive; d["spd"] = cfg.spDwell; d["spo"] = cfg.spOver; d["spt"] = cfg.spTeams; d["sts"] = cfg.stSyms; d["isr"] = cfg.infoSrc; d["smd"] = cfg.signMode; d["fm"] = cfg.fltMode; d["ffk"] = cfg.focusKind; d["fap"] = cfg.fltAp; d["fct"] = cfg.fltCt; d["ffl"] = cfg.focusList; d["emg"] = cfg.emgAlert; d["tka"] = cfg.trkAlso; d["ave"] = cfg.avEvery; d["avm"] = cfg.avModes; d["avi"] = cfg.avIds;
@@ -6723,7 +6731,7 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   setB("nen", cfg.nightOn); setI("nst", cfg.nightStart, 0, 1439); setI("nnd", cfg.nightEnd, 0, 1439); setI("nbr", cfg.nightBri, 0, 255);
   setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 6); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
   setI("brw", cfg.border, 0, 3); setU("brc", cfg.colBorder);
-  setU("ctm", cfg.colTime); setU("cdt", cfg.colDate); setU("cst", cfg.colScan);
+  setU("ctm", cfg.colTime); setU("cdt", cfg.colDate); setU("cst", cfg.colScan); setI("ckr", cfg.clkRot, 0, 2);
   setS("alias", cfg.alias); setS("fence", cfg.fence); setI("mina", cfg.minAlt, 0, 60000); setI("maxa", cfg.maxAlt, 0, 60000); setI("minm", cfg.minMph, 0, 2000); setI("maxm", cfg.maxMph, 0, 2000);
   setI("cat", cfg.catMask, 1, 63); setI("unt", cfg.units, 0, 1); setB("svr", cfg.showVr); setB("wxo", cfg.wxOn); setB("scy", cfg.showCity); setB("spg", cfg.showProg);
   setS("ntp1", cfg.ntp1); setS("ntp2", cfg.ntp2);
