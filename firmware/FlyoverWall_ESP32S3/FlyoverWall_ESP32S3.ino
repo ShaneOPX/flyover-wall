@@ -14,7 +14,9 @@
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
+#define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261221c-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
 // (20261218b) CITY PAIR FONT: the default city pair font is now Sans bold, small (it was Sans bold, large). The large Sans bold choice is still there and now reads "grows to fit the line": large letters when the two codes fit, smaller ones when they do not. New choice "Sans regular, small": plain letters a little taller than the flight number font (9 pixel capitals against 7). Signs that already saved a city pair font keep it. Wi-Fi updates (OTA + web) unchanged.
@@ -1700,7 +1702,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261221b-S3"
+#define FW_VERSION  "20261221c-S3"
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -1752,6 +1754,261 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_BRIGHTNESS   60              // 0-255. Keep low until the big power supply is in.
 #define COLOR_DEPTH_BITS 6           // 8 = smoothest color, 6 = frees RAM (needed for HTTPS)
 #define defDepth(panels) 4   // 4 bits for every panel count leaves the most room for secure connections (a macro keeps the Arduino prototype step happy)
+
+#ifdef FW_MINER
+// ==== MINER CORE BEGIN (no Arduino calls; the same code is tested on a PC) ====
+// Compact Bitcoin "lottery" miner: SHA-256 double hash, Stratum v1 client logic.
+// Byte-order conventions follow NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2).
+#include <string>
+#include <vector>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#ifndef IRAM_ATTR
+#define IRAM_ATTR
+#endif
+
+namespace mn {
+
+static const uint32_t K256[64] = {
+  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+  0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+  0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+  0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+  0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+  0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+  0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+static const uint32_t IV256[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+
+static inline uint32_t ror(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
+
+// one SHA-256 compression: st = st + compress(st, in); in = 16 big-endian words
+IRAM_ATTR static void transform(uint32_t st[8], const uint32_t in[16]) {
+  uint32_t w[64];
+  for (int i = 0; i < 16; i++) w[i] = in[i];
+  for (int i = 16; i < 64; i++) {
+    uint32_t s0 = ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ (w[i - 15] >> 3);
+    uint32_t s1 = ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ (w[i - 2] >> 10);
+    w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+  }
+  uint32_t a = st[0], b = st[1], c = st[2], d = st[3], e = st[4], f = st[5], g = st[6], h = st[7];
+  for (int i = 0; i < 64; i++) {
+    uint32_t t1 = h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + K256[i] + w[i];
+    uint32_t t2 = (ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c));
+    h = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+  }
+  st[0] += a; st[1] += b; st[2] += c; st[3] += d; st[4] += e; st[5] += f; st[6] += g; st[7] += h;
+}
+
+struct Sha {
+  uint32_t h[8]; uint8_t b[64]; size_t f; uint64_t n;
+  void init() { memcpy(h, IV256, 32); f = 0; n = 0; }
+  void add(const uint8_t *p, size_t l) {
+    n += l;
+    while (l) {
+      size_t c = 64 - f; if (c > l) c = l;
+      memcpy(b + f, p, c); f += c; p += c; l -= c;
+      if (f == 64) {
+        uint32_t w[16];
+        for (int i = 0; i < 16; i++) w[i] = ((uint32_t)b[4 * i] << 24) | ((uint32_t)b[4 * i + 1] << 16) | ((uint32_t)b[4 * i + 2] << 8) | b[4 * i + 3];
+        transform(h, w); f = 0;
+      }
+    }
+  }
+  void done(uint8_t out[32]) {
+    uint64_t bits = n * 8; uint8_t p = 0x80, z = 0;
+    add(&p, 1); while (f != 56) add(&z, 1);
+    uint8_t lb[8]; for (int i = 0; i < 8; i++) lb[i] = (uint8_t)(bits >> (56 - 8 * i));
+    add(lb, 8);
+    for (int i = 0; i < 8; i++) { out[4 * i] = h[i] >> 24; out[4 * i + 1] = h[i] >> 16; out[4 * i + 2] = h[i] >> 8; out[4 * i + 3] = h[i]; }
+  }
+};
+
+static void dsha(const uint8_t *p, size_t l, uint8_t out[32]) {
+  Sha s; uint8_t t[32];
+  s.init(); s.add(p, l); s.done(t);
+  s.init(); s.add(t, 32); s.done(out);
+}
+
+static int hv(char c) { if (c >= '0' && c <= '9') return c - '0'; if (c >= 'a' && c <= 'f') return c - 'a' + 10; if (c >= 'A' && c <= 'F') return c - 'A' + 10; return -1; }
+static bool unhex(const char *s, std::vector<uint8_t> &o) {
+  o.clear(); if (!s) return false;
+  size_t n = strlen(s); if (n % 2) return false;
+  for (size_t i = 0; i < n; i += 2) { int a = hv(s[i]), b = hv(s[i + 1]); if (a < 0 || b < 0) return false; o.push_back((uint8_t)(a << 4 | b)); }
+  return true;
+}
+static std::string tohex(const uint8_t *p, size_t n) {
+  static const char *D = "0123456789abcdef"; std::string r;
+  for (size_t i = 0; i < n; i++) { r += D[p[i] >> 4]; r += D[p[i] & 15]; }
+  return r;
+}
+
+// ---- difficulty helpers (256-bit numbers are 32 bytes, least significant byte first)
+static void diffToTarget(double d, uint8_t t[32]) {
+  if (!(d > 1e-9)) d = 1e-9;
+  double v = ldexp(65535.0, 208) / d;
+  if (v >= ldexp(1.0, 256)) { memset(t, 0xFF, 32); return; }
+  for (int k = 31; k >= 0; k--) { double u = ldexp(1.0, 8 * k); double q = floor(v / u); if (q > 255) q = 255; t[k] = (uint8_t)q; v -= q * u; }
+}
+static double hashToDiff(const uint8_t h[32]) {
+  double v = 0; for (int i = 31; i >= 0; i--) v = v * 256.0 + h[i];
+  if (v < 1.0) v = 1.0;
+  return ldexp(65535.0, 208) / v;
+}
+static bool lessEq(const uint8_t a[32], const uint8_t b[32]) {         // a <= b
+  for (int i = 31; i >= 0; i--) { if (a[i] < b[i]) return true; if (a[i] > b[i]) return false; }
+  return true;
+}
+static uint32_t top32(const uint8_t t[32]) { return ((uint32_t)t[31] << 24) | ((uint32_t)t[30] << 16) | ((uint32_t)t[29] << 8) | t[28]; }
+
+// ---- one mining.notify job
+struct Job {
+  std::string id, timeHex;
+  uint8_t prev[32], ver[4], bits[4], time[4];
+  std::vector<uint8_t> cb1, cb2, branch;      // branch = merkle branch hashes, 32 bytes each
+};
+
+static bool word4(const char *s, uint8_t out[4]) {      // hex number -> header byte order (little endian)
+  std::vector<uint8_t> v; if (!unhex(s, v) || v.size() != 4) return false;
+  for (int k = 0; k < 4; k++) out[k] = v[3 - k];
+  return true;
+}
+template <class ARR> static bool parseJob(ARR p, Job &j) {
+  if (p.size() < 8) return false;
+  const char *id = p[0].template as<const char *>(), *prev = p[1].template as<const char *>();
+  const char *c1 = p[2].template as<const char *>(), *c2 = p[3].template as<const char *>();
+  const char *tm = p[7].template as<const char *>();
+  if (!id || !prev || !c1 || !c2 || !tm) return false;
+  std::vector<uint8_t> v;
+  if (!unhex(prev, v) || v.size() != 32) return false;
+  for (int w = 0; w < 8; w++) for (int k = 0; k < 4; k++) j.prev[w * 4 + k] = v[w * 4 + 3 - k];   // each 4-byte word reversed
+  if (!unhex(c1, j.cb1) || !unhex(c2, j.cb2)) return false;
+  j.branch.clear();
+  for (auto e : p[4].template as<ARR>()) {
+    std::vector<uint8_t> b; if (!unhex(e.template as<const char *>(), b) || b.size() != 32) return false;
+    j.branch.insert(j.branch.end(), b.begin(), b.end());
+  }
+  if (!word4(p[5].template as<const char *>(), j.ver) || !word4(p[6].template as<const char *>(), j.bits) || !word4(tm, j.time)) return false;
+  j.id = id; j.timeHex = tm;
+  return true;
+}
+
+// ---- header ready for nonce search
+struct Work {
+  uint8_t hdr[80];
+  uint32_t mid[8], tail[3];
+  std::string jobId, timeHex, en2hex;
+};
+
+static void buildWork(const Job &j, const std::vector<uint8_t> &en1, int en2size, uint64_t en2, Work &w) {
+  std::vector<uint8_t> e2(en2size, 0);
+  for (int i = 0; i < 8 && i < en2size; i++) e2[en2size - 1 - i] = (uint8_t)(en2 >> (8 * i));
+  std::vector<uint8_t> cb(j.cb1);
+  cb.insert(cb.end(), en1.begin(), en1.end()); cb.insert(cb.end(), e2.begin(), e2.end()); cb.insert(cb.end(), j.cb2.begin(), j.cb2.end());
+  uint8_t root[32]; dsha(cb.data(), cb.size(), root);
+  for (size_t i = 0; i + 32 <= j.branch.size(); i += 32) {
+    uint8_t cat[64]; memcpy(cat, root, 32); memcpy(cat + 32, &j.branch[i], 32); dsha(cat, 64, root);
+  }
+  memcpy(w.hdr, j.ver, 4); memcpy(w.hdr + 4, j.prev, 32); memcpy(w.hdr + 36, root, 32);
+  memcpy(w.hdr + 68, j.time, 4); memcpy(w.hdr + 72, j.bits, 4); memset(w.hdr + 76, 0, 4);
+  uint32_t in[16];
+  for (int i = 0; i < 16; i++) in[i] = ((uint32_t)w.hdr[4 * i] << 24) | ((uint32_t)w.hdr[4 * i + 1] << 16) | ((uint32_t)w.hdr[4 * i + 2] << 8) | w.hdr[4 * i + 3];
+  memcpy(w.mid, IV256, 32); transform(w.mid, in);
+  for (int i = 0; i < 3; i++) w.tail[i] = ((uint32_t)w.hdr[64 + 4 * i] << 24) | ((uint32_t)w.hdr[65 + 4 * i] << 16) | ((uint32_t)w.hdr[66 + 4 * i] << 8) | w.hdr[67 + 4 * i];
+  w.jobId = j.id; w.timeHex = j.timeHex; w.en2hex = tohex(e2.data(), e2.size());
+}
+
+static void fullHash(const Work &w, uint32_t nonce, uint8_t out[32]) {
+  uint8_t h[80]; memcpy(h, w.hdr, 80);
+  h[76] = (uint8_t)nonce; h[77] = (uint8_t)(nonce >> 8); h[78] = (uint8_t)(nonce >> 16); h[79] = (uint8_t)(nonce >> 24);
+  dsha(h, 80, out);
+}
+
+// try nonces n0 .. n0+count-1; keeps those whose top 32 hash bits are <= filterTop
+IRAM_ATTR static int scan(const Work &w, uint32_t n0, uint32_t count, uint32_t filterTop, uint32_t *hits, int maxHits) {
+  uint32_t a[16], b[16], s[8]; int nh = 0;
+  a[0] = w.tail[0]; a[1] = w.tail[1]; a[2] = w.tail[2]; a[4] = 0x80000000u; for (int i = 5; i < 15; i++) a[i] = 0; a[15] = 640;
+  b[8] = 0x80000000u; for (int i = 9; i < 15; i++) b[i] = 0; b[15] = 256;
+  for (uint32_t i = 0; i < count; i++) {
+    uint32_t n = n0 + i;
+    a[3] = __builtin_bswap32(n);
+    memcpy(s, w.mid, 32); transform(s, a);
+    for (int j = 0; j < 8; j++) b[j] = s[j];
+    memcpy(s, IV256, 32); transform(s, b);
+    if (__builtin_bswap32(s[7]) <= filterTop && nh < maxHits) hits[nh++] = n;
+  }
+  return nh;
+}
+
+// ---- Stratum v1 client logic (the caller supplies the socket)
+struct Link {
+  virtual ~Link() {}
+  virtual bool open(const char *host, uint16_t port) = 0;
+  virtual void write(const std::string &s) = 0;
+  virtual int readLine(std::string &line) = 0;           // 1 = a line, 0 = nothing yet, -1 = connection lost
+  virtual void shut() = 0;
+};
+
+struct Stratum {
+  Link *lk = nullptr;
+  std::string user, pass, err;
+  double suggest = 0.001, diff = 1;
+  int state = 0;                                           // 0 idle, 1 subscribing, 2 logging in, 3 ready
+  std::vector<uint8_t> en1; int en2size = 4;
+  bool haveJob = false, newJob = false, diffChanged = false;
+  Job job;
+  uint32_t accepted = 0, rejected = 0, nextId = 100;
+
+  void sendDoc(JsonDocument &d) { std::string s; serializeJson(d, s); s += "\n"; lk->write(s); }
+  bool connect(const char *host, uint16_t port) {
+    en1.clear(); haveJob = newJob = false; err.clear(); state = 1; nextId = 100;
+    if (!lk->open(host, port)) { err = "no connection"; state = 0; return false; }
+    JsonDocument d; d["id"] = 1; d["method"] = "mining.subscribe"; d["params"].to<JsonArray>().add("SocialSign");
+    sendDoc(d); return true;
+  }
+  void submit(const Work &w, uint32_t nonce) {
+    char nn[12]; snprintf(nn, sizeof nn, "%08x", (unsigned)nonce);
+    JsonDocument d; d["id"] = nextId++; d["method"] = "mining.submit";
+    JsonArray p = d["params"].to<JsonArray>(); p.add(user); p.add(w.jobId); p.add(w.en2hex); p.add(w.timeHex); p.add(nn);
+    sendDoc(d);
+  }
+  void handle(const std::string &line) {
+    JsonDocument d; if (deserializeJson(d, line)) return;
+    const char *m = d["method"] | "";
+    if (*m) {
+      if (!strcmp(m, "mining.notify")) { Job j; if (parseJob(d["params"].as<JsonArray>(), j)) { job = j; haveJob = newJob = true; } }
+      else if (!strcmp(m, "mining.set_difficulty")) { double v = d["params"][0] | 0.0; if (v > 0) { diff = v; diffChanged = true; } }
+      else if (!strcmp(m, "mining.set_extranonce")) { std::vector<uint8_t> e; if (unhex(d["params"][0] | "", e)) { en1 = e; en2size = d["params"][1] | en2size; } }
+      else if (!strcmp(m, "client.reconnect")) { state = 0; err = "pool asked to reconnect"; }
+      return;
+    }
+    uint32_t id = d["id"] | 0;
+    if (id == 1) {
+      std::vector<uint8_t> e; int sz = d["result"][2] | 0;
+      if (!unhex(d["result"][1] | "", e) || sz < 1 || sz > 16) { err = "bad pool reply"; state = 0; return; }
+      en1 = e; en2size = sz; state = 2;
+      JsonDocument a; a["id"] = 2; a["method"] = "mining.authorize"; JsonArray p = a["params"].to<JsonArray>(); p.add(user); p.add(pass);
+      sendDoc(a);
+      if (suggest > 0) { JsonDocument s; s["id"] = 3; s["method"] = "mining.suggest_difficulty"; s["params"].to<JsonArray>().add(suggest); sendDoc(s); }
+    } else if (id == 2) {
+      if (d["result"] | false) state = 3; else { err = "pool refused the login"; state = 0; }
+    } else if (id >= 100) {
+      if (d["result"] | false) accepted++; else { rejected++; err = "share rejected"; }
+    }
+  }
+  bool poll() {                                            // false when the connection is gone
+    std::string line; int r;
+    for (int i = 0; i < 12 && (r = lk->readLine(line)) > 0; i++) handle(line);
+    if (state == 0) return false;
+    if (r < 0) { state = 0; if (err.empty()) err = "connection lost"; return false; }
+    return true;
+  }
+};
+
+}  // namespace mn
+// ==== MINER CORE END ====
+#endif
 
 // SeenGreat RGB Matrix Adapter rev 1.1 (V1.x) on ESP32-DevKitC - verified working
 // SeenGreat pin maps (from the SeenGreat wiki). V1.x is verified working on rev 1.1; V2.x is from the wiki, not tested here.
@@ -1837,7 +2094,10 @@ struct Cfg {
   bool idleFly;                            // show "Flyovers today" on the clock screensaver
   bool clk24, idleIp, idleRand; int dateFmt, idleMask, idleCycle;   // clock 24 h; show IP; random order; date style; screensavers (1 clock, 2 blank, 4 logo); seconds each
   String tz, tzName; bool obDone;                  // time zone (POSIX string) and whether the setup wizard has been finished
-  int terms; long termsAt;                 // bits: 1 OpenSky, 2 FlightAware, 4 map and address lookups; when accepted
+  int terms; long termsAt;                 // bits: 1 OpenSky, 2 FlightAware, 4 map and address lookups, 8 weather, 16 sports, 32 stocks, 64 aviation weather, 128 adsbdb, 256 Bitcoin pool; when accepted
+#ifdef FW_MINER
+  bool mOn, mPause, mClk; String mHost, mAddr; int mPort, mDuty, mCore, mFps; float mDiff;   // Bitcoin miner (ESP32-S3 builds only; off by default)
+#endif
   String webPass;                          // login for the web pages, Arduino IDE upload and setup Wi-Fi
   int lsType, lsSda, lsScl, lsMin, lsMax, lsLo, lsHi;   // light sensor: 0 none, 1 VEML7700, 2 BH1750; I2C pins; dimmest and brightest panel level; lux for dimmest and brightest
   String ntp1, ntp2;                       // primary and backup NTP time server
@@ -2035,10 +2295,20 @@ void loadCfg() {
   cfg.depth = p.getInt("cdp", defDepth(cfg.panels)); if (cfg.depth < 1 || cfg.depth > 8) cfg.depth = defDepth(cfg.panels);
   cfg.shield = p.isKey("shd") ? p.getInt("shd", DEF_SHIELD) : (p.getString("osId", "").length() ? 1 : DEF_SHIELD);   // boards set up before this choice existed keep V1.x
   if (cfg.shield != 2) cfg.shield = 1;
-  cfg.clk24 = p.getBool("c24", false); cfg.dateFmt = p.getInt("dfm", 0); cfg.idleMask = p.getInt("imk", 1); if (cfg.idleMask < 1 || cfg.idleMask > 7) cfg.idleMask = 1;
+  cfg.clk24 = p.getBool("c24", false); cfg.dateFmt = p.getInt("dfm", 0); cfg.idleMask = p.getInt("imk", 1); if (cfg.idleMask < 1 || cfg.idleMask > 15) cfg.idleMask = 1;
   cfg.idleCycle = p.getInt("icy", 60); cfg.idleRand = p.getBool("irn", false); cfg.idleIp = p.getBool("iip", true); cfg.idleFly = p.getBool("ifl", true);
   cfg.cntPos = p.getInt("cnp", 0) == 1 ? 1 : 0; cfg.alMode = p.getInt("alm", 0); if (cfg.alMode < 0 || cfg.alMode > 2) cfg.alMode = 0;
   cfg.l3Mode = p.getInt("l3m", 0) == 1 ? 1 : 0; cfg.l4Mode = p.getInt("l4m", 0) == 1 ? 1 : 0; cfg.alCode = p.getBool("alc", true); cfg.alScroll = p.getBool("als", false); cfg.aeroPriv = p.getBool("apv", false);
+#ifdef FW_MINER
+  cfg.mOn = p.getBool("mon", false); cfg.mPause = p.getBool("mpz", true); cfg.mClk = p.getBool("mclk", true);
+  cfg.mHost = p.getString("mhost", "public-pool.io"); cfg.mAddr = p.getString("maddr", "");
+  cfg.mPort = p.getInt("mport", 3333); cfg.mDiff = p.getFloat("mdiff", 0.001f); cfg.mDuty = p.getInt("mduty", 30); cfg.mCore = p.getInt("mcore", 0) == 1 ? 1 : 0; cfg.mFps = p.getInt("mfps", 4);
+  if (cfg.mPort < 1 || cfg.mPort > 65535) cfg.mPort = 3333;
+  if (cfg.mDuty < 10 || cfg.mDuty > 100) cfg.mDuty = 30;
+  if (cfg.mFps < 1 || cfg.mFps > 4) cfg.mFps = 4;
+  if (!(cfg.mDiff > 0.0001f)) cfg.mDiff = 0.001f;
+#endif
+  
   cfg.border = p.getInt("brw", 0); if (cfg.border < 0 || cfg.border > 3) cfg.border = 0; cfg.colBorder = p.getUInt("brc", 0x00A0FF);
   cfg.hopSec = p.getInt("hop", DEF_HOP_SECONDS); cfg.hopPx = p.getInt("hpx", DEF_HOP_PIXELS);
   cfg.colTime = p.getUInt("ctm", DEF_COL_TIME); cfg.colDate = p.getUInt("cdt", DEF_COL_DATE); cfg.colScan = p.getUInt("cst", DEF_COL_SCAN);
@@ -2086,7 +2356,12 @@ void saveCfg() {
   p.putInt("tfn", cfg.timeFont); p.putInt("cfn", cfg.cityFont); p.putUInt("ccy", cfg.colCity); p.putUInt("cic", cfg.colIcon);
   if (!flipActive) p.putInt("shd", cfg.shield);               // while flipping, the version on the sign is only a guess: do not save it
   p.putInt("pnl", cfg.panels); p.putInt("tlo", cfg.tile); p.putInt("cdp", cfg.depth); p.putBool("hwd", cfg.hwDone);
-  p.putBool("apv", cfg.aeroPriv); p.putBool("c24", cfg.clk24); p.putInt("dfm", cfg.dateFmt); p.putInt("imk", cfg.idleMask); p.putInt("icy", cfg.idleCycle); p.putBool("irn", cfg.idleRand); p.putBool("iip", cfg.idleIp); p.putBool("ifl", cfg.idleFly); p.putInt("cnp", cfg.cntPos); p.putInt("l3m", cfg.l3Mode); p.putInt("l4m", cfg.l4Mode); p.putInt("alm", cfg.alMode); p.putBool("alc", cfg.alCode); p.putBool("als", cfg.alScroll); p.putInt("brw", cfg.border); p.putUInt("brc", cfg.colBorder);
+  p.putBool("apv", cfg.aeroPriv);
+#ifdef FW_MINER
+  p.putBool("mon", cfg.mOn); p.putBool("mpz", cfg.mPause); p.putBool("mclk", cfg.mClk); p.putString("mhost", cfg.mHost); p.putString("maddr", cfg.mAddr);
+  p.putInt("mport", cfg.mPort); p.putFloat("mdiff", cfg.mDiff); p.putInt("mduty", cfg.mDuty); p.putInt("mcore", cfg.mCore); p.putInt("mfps", cfg.mFps);
+#endif
+   p.putBool("c24", cfg.clk24); p.putInt("dfm", cfg.dateFmt); p.putInt("imk", cfg.idleMask); p.putInt("icy", cfg.idleCycle); p.putBool("irn", cfg.idleRand); p.putBool("iip", cfg.idleIp); p.putBool("ifl", cfg.idleFly); p.putInt("cnp", cfg.cntPos); p.putInt("l3m", cfg.l3Mode); p.putInt("l4m", cfg.l4Mode); p.putInt("alm", cfg.alMode); p.putBool("alc", cfg.alCode); p.putBool("als", cfg.alScroll); p.putInt("brw", cfg.border); p.putUInt("brc", cfg.colBorder);
   p.putInt("hop", cfg.hopSec); p.putInt("hpx", cfg.hopPx); p.putUInt("ctm", cfg.colTime); p.putUInt("cdt", cfg.colDate); p.putUInt("cst", cfg.colScan);
   p.putBool("gnd", cfg.showGround); p.putBool("logp", cfg.logOnPanel); p.putBool("rdr", cfg.showRadar); p.putBool("route", cfg.needRoute);
   p.putString("osId", cfg.osId); p.putString("osSec", cfg.osSecret); p.putString("aero", cfg.aeroKey);
@@ -2618,7 +2893,7 @@ bool hiddenByType(int i);
 bool listHides(int i, bool *pending);                      // defined below, after the airline table
 bool hasAirport(const char *c) { return c && c[0] && strcmp(c, "?") != 0; }
 // ---- flyover counter: different aircraft shown today, and a 14-day log kept through restarts ----
-extern char idleKey[96];
+extern char idleKey[160];
 #define FLY_MAX 400
 #define FLY_DAYS 14
 struct FlyDay { int32_t date; uint16_t n; uint16_t pad; };   // date is yyyymmdd; one slot per day, the oldest is overwritten
@@ -2892,7 +3167,7 @@ void drawRadar(int cx, int cy, int r) {
 }
 
 // redraw bookkeeping: skip redraws when nothing changed (this is what stops the flicker)
-char idleKey[96] = ""; int idlePx = -1, idlePy = -1;
+char idleKey[160] = ""; int idlePx = -1, idlePy = -1;
 char planeKey[260] = "";
 int logSig = -1;
 int lastMode = -1;
@@ -3952,6 +4227,147 @@ static void drawInfoIdle() {                                // what the sign sho
   spT_(L, top + 46, 1, C(95, 220, 120), WiFi.localIP().toString().c_str());
 }
 
+#ifdef FW_MINER
+// ---- Bitcoin miner (optional, ESP32-S3 builds only). The core above follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). ----
+struct MnStats {
+  volatile uint32_t hps = 0, totalK = 0, shares = 0, rejects = 0;
+  volatile float best = 0, poolDiff = 0;
+  volatile int state = 0;                                // 0 off, 1 connecting or waiting, 2 mining, 3 problem
+  char msg[28] = "off";
+} mnS;
+volatile bool mnReconnect = false;
+void mnMsg(const char *s, int state) { strlcpy(mnS.msg, s, sizeof mnS.msg); mnS.state = state; }
+bool mnAllowed() { return cfg.mOn && (cfg.terms & 256) && cfg.mAddr.length() > 0; }
+String mnCleanText(String v, bool addr) {                // keep only characters a pool name or a Bitcoin address can hold
+  String o; v.trim();
+  for (unsigned i = 0; i < v.length(); i++) { char c = v[i]; if (isalnum((unsigned char)c) || c == '.' || c == '-' || c == '_' || (!addr && c == ':')) o += c; }
+  return o;
+}
+class MnLink : public mn::Link {
+  WiFiClient c; std::string buf;
+ public:
+  bool open(const char *host, uint16_t port) override { buf.clear(); if (!c.connect(host, port, 6000)) return false; c.setNoDelay(true); return true; }
+  void write(const std::string &s) override { c.write((const uint8_t *)s.data(), s.size()); }
+  int readLine(std::string &line) override {
+    while (c.available()) {
+      int ch = c.read();
+      if (ch == '\n') { line = buf; buf.clear(); return 1; }
+      if (ch != '\r' && buf.size() < 6000) buf += (char)ch;
+    }
+    return c.connected() ? 0 : -1;
+  }
+  void shut() override { c.stop(); }
+};
+void mnTask(void *) {
+  static MnLink link;
+  mn::Work wk; uint8_t target[32]; uint32_t hits[6];
+  uint32_t backoff = 5000;
+  for (;;) {
+    if (!mnAllowed()) { mnS.hps = 0; mnMsg(!cfg.mOn ? "off" : (cfg.terms & 256) ? "no address" : "accept terms", cfg.mOn ? 3 : 0); vTaskDelay(1000 / portTICK_PERIOD_MS); continue; }
+    if (millis() < 60000UL) { mnMsg("starting", 1); vTaskDelay(1000 / portTICK_PERIOD_MS); continue; }   // let the sign settle after power-up
+    if (WiFi.status() != WL_CONNECTED || (WiFi.getMode() & WIFI_AP)) { mnMsg("no Wi-Fi", 3); vTaskDelay(2000 / portTICK_PERIOD_MS); continue; }
+    mnMsg("connecting", 1); mnReconnect = false;
+    mn::Stratum st; st.lk = &link; st.user = std::string(cfg.mAddr.c_str()); st.pass = "x"; st.suggest = cfg.mDiff;
+    uint32_t upSince = 0;
+    if (st.connect(cfg.mHost.c_str(), (uint16_t)cfg.mPort)) {
+      mn::diffToTarget(st.diff, target);
+      uint64_t en2 = 0; uint32_t nonce = 0, ft = 0xFFFF; bool have = false;
+      uint32_t rateAt = millis(), since = 0, carry = 0; uint8_t slow = 0;
+      while (st.poll()) {
+        if (mnReconnect || !mnAllowed()) break;           // settings changed: start over with the new ones
+        if (st.diffChanged) { mn::diffToTarget(st.diff, target); ft = max(mn::top32(target), (uint32_t)0xFFFF); st.diffChanged = false; mnS.poolDiff = (float)st.diff; }
+        if (st.newJob) { mn::buildWork(st.job, st.en1, st.en2size, ++en2, wk); nonce = 0; st.newJob = false; have = true; }
+        if (!have || st.state != 3) { mnMsg(st.state == 3 ? "waiting for work" : "logging in", 1); vTaskDelay(30 / portTICK_PERIOD_MS); continue; }
+        if (!upSince) upSince = millis();
+        if (cfg.mPause && shownCount > 0) { mnMsg("paused (planes)", 1); mnS.hps = 0; since = 0; rateAt = millis(); vTaskDelay(200 / portTICK_PERIOD_MS); continue; }   // plane screens first
+        mnMsg("mining", 2);
+        const uint32_t BATCH = 256;
+        uint32_t t0 = micros();
+        int n = mn::scan(wk, nonce, BATCH, ft, hits, 6);
+        nonce += BATCH; since += BATCH;
+        for (int i = 0; i < n; i++) {
+          uint8_t h[32]; mn::fullHash(wk, hits[i], h);
+          float d = (float)mn::hashToDiff(h); if (d > mnS.best) mnS.best = d;
+          if (mn::lessEq(h, target)) st.submit(wk, hits[i]);
+        }
+        mnS.shares = st.accepted; mnS.rejects = st.rejected;
+        if (nonce > 0xFFFFFF00u) { mn::buildWork(st.job, st.en1, st.en2size, ++en2, wk); nonce = 0; }
+        uint32_t now = millis();
+        if (now - rateAt >= 1000) { mnS.hps = (uint32_t)((uint64_t)since * 1000 / (now - rateAt)); carry += since; mnS.totalK += carry / 1000; carry %= 1000; since = 0; rateAt = now; }
+        uint32_t busy = micros() - t0;                    // CPU throttle: rest for the rest of the duty cycle
+        if (cfg.mDuty < 100) { uint32_t restMs = (uint32_t)((uint64_t)busy * (100 - cfg.mDuty) / cfg.mDuty / 1000); vTaskDelay(max<uint32_t>(1, restMs) / portTICK_PERIOD_MS); }
+        else if ((++slow & 15) == 0) vTaskDelay(1);       // even at 100 % let the idle task breathe
+      }
+      link.shut();
+      if (mnAllowed() && !mnReconnect) mnMsg(st.err.empty() ? "connection lost" : st.err.c_str(), 3);
+    } else mnMsg("pool unreachable", 3);
+    mnS.hps = 0;
+    if (mnReconnect) { backoff = 5000; continue; }
+    if (upSince && millis() - upSince > 30000) backoff = 5000;
+    vTaskDelay(backoff / portTICK_PERIOD_MS);
+    backoff = min<uint32_t>(backoff * 2, 60000);
+  }
+}
+void startMiner() { xTaskCreatePinnedToCore(mnTask, "miner", 10240, nullptr, 1, nullptr, cfg.mCore == 1 ? 1 : 0); }
+String mnFmtDiff(double v) {                               // 0.001 / 12.3 / 345K / 1.2M
+  const char *u = ""; if (v >= 1e12) { v /= 1e12; u = "T"; } else if (v >= 1e9) { v /= 1e9; u = "G"; } else if (v >= 1e6) { v /= 1e6; u = "M"; } else if (v >= 1e3) { v /= 1e3; u = "K"; }
+  return String(v, *u ? (v >= 100 ? 0 : 1) : (v >= 100 ? 0 : v >= 1 ? 1 : 3)) + u;
+}
+String mnFmtRate(uint32_t h) { return h >= 1000 ? String(h / 1000.0, h < 100000 ? 1 : 0) : String(h); }
+String mnSummary() {
+  if (!cfg.mOn) return "off";
+  if (mnS.state != 2) return String(mnS.msg);
+  return String("mining ") + mnFmtRate(mnS.hps) + (mnS.hps >= 1000 ? " KH/s" : " H/s") + " at " + cfg.mDuty + "% duty, shares " + mnS.shares + " accepted / " + mnS.rejects + " rejected, best difficulty " + mnFmtDiff(mnS.best) + ", " + mnFmtDiff(mnS.totalK * 1000.0) + " hashes tried";
+}
+void mnClockText(char *out, size_t n) {                    // the line under the clock: Scanning for 5 s, then mining speed for 5 s, then shares and best for 5 s
+  out[0] = 0;
+  if (!(mnAllowed() && cfg.mClk)) return;
+  static unsigned long lastP = ~0UL; static char snap[28];
+  unsigned long pn = millis() / 5000UL; int ph = (int)(pn % 3);
+  if (pn != lastP) {                                       // the numbers are read once per step, so the clock block is not redrawn every second
+    lastP = pn; snap[0] = 0;
+    if (mnS.state == 2) {
+      if (ph == 1) snprintf(snap, sizeof snap, "Mining %s %s", mnFmtRate(mnS.hps).c_str(), mnS.hps >= 1000 ? "KH/s" : "H/s");
+      else if (ph == 2) snprintf(snap, sizeof snap, "Sh %u  Best %s", (unsigned)mnS.shares, mnFmtDiff(mnS.best).c_str());
+    } else if (ph == 1) snprintf(snap, sizeof snap, "Miner: %s", mnS.msg);
+  }
+  strlcpy(out, ph == 0 ? "" : snap, n);
+}
+void drawIdleMiner() {                                     // its own screensaver: a moving block, like the clock
+  const int W = 96, H = 54; static int lastKeyBx = -1;
+  int bx, by;
+  if (cfg.hopSec > 0) {
+    unsigned long step = millis() / (cfg.hopSec * 1000UL);
+    bx = cfg.border + triWave(step * cfg.hopPx, dma->width() - W - 2 * cfg.border);
+    by = cfg.border + triWave((step * cfg.hopPx * 3) / 5 + 11, dma->height() - H - 2 * cfg.border);
+  } else {
+    bx = cfg.border + triWave(millis() / cfg.moveX, dma->width() - W - 2 * cfg.border);
+    by = cfg.border + triWave(millis() / cfg.moveY + 11, dma->height() - H - 2 * cfg.border);
+  }
+  char key[96];
+  snprintf(key, sizeof key, "M%d,%d,%d,%lu,%u", bx, by, mnS.state, (unsigned long)(millis() / 3000UL), (unsigned)cfg.mDuty);
+  if (strcmp(key, idleKey) == 0) return;
+  (void)lastKeyBx;
+  if (idlePx >= 0) dma->fillRect(idlePx, idlePy, W + 1, H + 1, 0);
+  strcpy(idleKey, key); idlePx = bx; idlePy = by;
+  const uint16_t org = C(255, 140, 0);
+  dma->setTextWrap(false); dma->setTextSize(1);
+  dma->setTextColor(org); dma->setCursor(bx, by); dma->print("BTC MINER");
+  if (mnS.state == 2) {
+    dma->setTextColor(C(160, 160, 160)); dma->setCursor(bx + 66, by); dma->printf("%d%%", cfg.mDuty);
+    dma->setTextSize(2); dma->setTextColor(C(255, 255, 255)); dma->setCursor(bx, by + 10); dma->print(mnFmtRate(mnS.hps));
+    dma->setTextSize(1); dma->setTextColor(C(160, 160, 160)); dma->setCursor(bx + 66, by + 17); dma->print(mnS.hps >= 1000 ? "KH/s" : "H/s");
+    dma->setTextColor(C(0, 255, 120)); dma->setCursor(bx, by + 29); dma->printf("Sh %u  Rej %u", (unsigned)(mnS.shares % 100000), (unsigned)(mnS.rejects % 1000));
+    dma->setTextColor(C(255, 200, 80)); dma->setCursor(bx, by + 38); dma->print("Best " + mnFmtDiff(mnS.best));
+    dma->setTextColor(C(110, 200, 255)); dma->setCursor(bx, by + 47); dma->print("Hashes " + mnFmtDiff(mnS.totalK * 1000.0));
+  } else {
+    String m = mnS.msg; String l1 = m.substring(0, 16), l2 = m.length() > 16 ? m.substring(16) : String("");
+    dma->setTextColor(mnS.state == 3 ? C(255, 90, 60) : C(255, 200, 80));
+    dma->setCursor(bx, by + 14); dma->print(l1); dma->setCursor(bx, by + 24); dma->print(l2);
+  }
+  dma->setTextWrap(true);
+}
+#endif
 void drawIdleClock() {
   struct tm t;
   bool haveTime = getLocalTime(&t, 0);
@@ -3988,8 +4404,9 @@ void drawIdleClock() {
   }
 
   String ipStr = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("no wifi");
-  char key[128];
-  snprintf(key, sizeof key, "%d,%d,%d,%d,%s,%s,%lu,%d,%d,%d,%d", bx, by, haveTime ? t.tm_hour : -1, haveTime ? t.tm_min : -1,
+  char mnTxt[28]; mnClockText(mnTxt, sizeof mnTxt);
+  char key[160];
+  snprintf(key, sizeof key, "%s,%d,%d,%d,%d,%s,%s,%lu,%d,%d,%d,%d", mnTxt, bx, by, haveTime ? t.tm_hour : -1, haveTime ? t.tm_min : -1,
            lastStatus.c_str(), ipStr.c_str(), radarW ? millis() / 250 : (unsigned long)(cfg.idleFly ? flyToday : 0), (wxCol || wxLine) ? wxCode * 2 + (wxLine ? 1 : 0) : -1, wxHi * 7 + wxLo, wxPop, cfg.units);
   if (strcmp(key, idleKey) == 0) return;                   // nothing changed: leave the panel alone
   static int idleW = 0, idleH = 0;
@@ -4027,6 +4444,9 @@ void drawIdleClock() {
     int maxCh = (W - radarW) / 6; if (maxCh < 1) maxCh = 1; if (maxCh < (int)sizeof sb - 1) sb[maxCh] = 0;   // never wider than the block that gets erased
     if (sb[0] >= 'a' && sb[0] <= 'z') sb[0] -= 32;
     dma->setTextColor(C(220, 80, 50)); dma->print(sb);
+  } else if (mnTxt[0]) {                                   // mining progress takes the line for 10 s in every 15
+    char mb[28]; strlcpy(mb, mnTxt, sizeof mb); int maxM = (W - radarW) / 6; if (maxM < 1) maxM = 1; if (maxM < (int)sizeof mb - 1) mb[maxM] = 0;
+    dma->setTextColor(C(255, 140, 0)); dma->print(mb);
   } else if (wxLine) {                                     // 2 panels, no room beside the clock: weather in text
     static const char *const WN[] = {"Sun", "PtCld", "Cloud", "Rain", "Snow", "Storm"};
     char wb[28], w2[24];
@@ -4061,8 +4481,8 @@ void drawIdleClock() {
 // ---- other screensavers: blank screen, bouncing airline logo ----
 static unsigned long mixBits(unsigned long x) { x *= 2654435761UL; x ^= x >> 13; x *= 1274126177UL; return x ^ (x >> 16); }
 int idleChoice() {                                         // 1 clock, 2 blank, 4 logo; several chosen = take turns
-  int ids[3], n = 0;
-  for (int b = 1; b <= 4; b <<= 1) if (cfg.idleMask & b) ids[n++] = b;
+  int ids[4], n = 0;
+  for (int b = 1; b <= 8; b <<= 1) if ((cfg.idleMask & b) && (b != 8 || mnAllowed())) ids[n++] = b;
   if (n == 0) return 1;
   if (n == 1) return ids[0];
   unsigned long per = millis() / ((unsigned long)(cfg.idleCycle < 10 ? 10 : cfg.idleCycle) * 1000UL);
@@ -4128,6 +4548,7 @@ void drawIdle() {
   if (id != idleLast) { idleLast = id; dma->clearScreen(); idleKey[0] = 0; idlePx = -1; lgX = -1; lgCur[0] = 0; lgOk = false; lgN = 0; lgScanAt = 0; ipOx = -1; }
   if (id == 1) drawIdleClock();
   else if (id == 2) { if (cfg.idleIp) drawIdleIp(false); }
+  else if (id == 8) { drawIdleMiner(); if (cfg.idleIp) drawIdleIp(false); }
   else { drawIdleLogo(); if (cfg.idleIp) drawIdleIp(true); }
 }
 
@@ -5564,6 +5985,29 @@ void sendSettings(const String &msg) {
   h += F("<p><small>Seconds per screen and \"show over planes\" are the same as for sports and stocks above. Units follow the Units setting under Display (miles, feet and Fahrenheit, or kilometers and Celsius). After saving: <a href='/spshow?k=3'>show aviation weather now</a></small></p>");
   if (avMsg[0]) h += String("<p><small>Last check: ") + esc(avMsg) + "</small></p>";
   spgFlush(h, fl0, false);
+#ifdef FW_MINER
+  h += F("<h3>Bitcoin miner (optional)</h3><p><small>Off by default. The sign uses spare processor time to try for a Bitcoin block, like a lottery ticket: the chance of finding one is essentially zero, so treat it as a toy, not income. It makes the chip warmer and uses a little power. It needs the pool terms accepted on the <a href='/terms'>Terms page</a>. Your Bitcoin address is public, so it is fine to type here; never type a private key or seed phrase anywhere.</small></p>");
+  if (cfg.mOn && !(cfg.terms & 256)) h += F("<p style='background:#ffd;padding:.4em'><small>The miner is waiting for you to accept the Bitcoin pool terms.</small></p>");
+  spgFlush(h, fl0, false);
+  h += chk("Mine Bitcoin", "mon", cfg.mOn);
+  h += fld("Pool address (a solo pool, for example public-pool.io)", "mhost", cfg.mHost, "text", "public-pool.io", "");
+  h += fld("Pool port", "mport", String(cfg.mPort), "number", "", "1");
+  spgFlush(h, fl0, false);
+  h += fld("Your Bitcoin address (add .name for a worker name, like bc1q...abc.fly)", "maddr", cfg.mAddr, "text", "", "");
+  h += fld("Share difficulty to ask the pool for (smaller means more shares and more traffic)", "mdiff", String(cfg.mDiff, 5), "number", "", "any");
+  spgFlush(h, fl0, false);
+  h += F("<h4>Limits</h4>");
+  h += chk("Pause mining while planes are on the display (keeps plane screens and lookups smooth)", "mpz", cfg.mPause);
+  h += fld("Mining duty, percent of the time (10 to 100)", "mduty", String(cfg.mDuty), "number", "", "1");
+  h += String("<label>Processor core (takes effect after a restart)<select name='mcore'><option value='0'") + (cfg.mCore == 0 ? " selected" : "") + ">Core 0 (shares with Wi-Fi)</option><option value='1'" + (cfg.mCore == 1 ? " selected" : "") + ">Core 1 (shares with the sign's own loop)</option></select></label>";
+  h += fld("Screen redraws per second while mining (1 to 4; 4 is normal)", "mfps", String(cfg.mFps), "number", "", "1");
+  spgFlush(h, fl0, false);
+  h += F("<h4>Where it shows</h4>");
+  h += chk("Show mining progress under the clock on the clock screensaver (a few seconds out of every fifteen)", "mclk", cfg.mClk);
+  h += F("<p><small>For a full miner screen, tick Bitcoin miner status under Screensaver on the Display tab. The System page shows the same numbers.</small></p>");
+  h += String("<p><small>Right now: ") + esc(mnSummary()) + "</small></p>";
+  spgFlush(h, fl0, false);
+#endif
   h += F("</div>");
   h += F("<div class='sec t3 adv'>");
   h += F("<h3>Light sensor (optional)</h3><p><small>A small sensor makes the brightness follow the room. Wire 3V3 to VIN, GND to GND, and SDA and SCL to the pins below. GPIO 13 and 14 are free on both shield versions. With a sensor reading, the fixed brightness above is not used; the overnight schedule below still is.</small></p>");
@@ -5621,6 +6065,10 @@ void sendSettings(const String &msg) {
   spgFlush(h, fl0, false);
   h += chk("Bouncing airline logo (uses the logos you saved; a placeholder if none)", "isl", cfg.idleMask & 4);
   spgFlush(h, fl0, false);
+#ifdef FW_MINER
+  h += chk("Bitcoin miner status (shows only while the miner is on, Settings tab 4)", "ism", cfg.idleMask & 8);
+  spgFlush(h, fl0, false);
+#endif
   h += chk("Take turns in random order", "irn", cfg.idleRand);
   spgFlush(h, fl0, false);
   h += fld("Seconds on each screensaver (10 to 3600)", "icy", String(cfg.idleCycle), "number", "", "");
@@ -5778,6 +6226,9 @@ void sendSystemPage(const String &msg) {
        "Room left for new code: <b>" + (slot > sk ? fmtBytes(slot - sk) : String("none")) + "</b>"
        + (tight ? " <span class='warn'>(getting full)</span>" : "") + "</td></tr>";
   row("Free memory now", fmtBytes(freeHeap));
+#ifdef FW_MINER
+  row("Bitcoin miner", esc(mnSummary()));
+#endif
   h += String("<tr><td>Lowest free memory since start</td><td>") + fmtBytes(minHeap) + (minHeap < 40000 ? " <span class='warn'>(low)</span>" : "") + "</td></tr>";
   h += String("<tr><td>Largest free block now</td><td>") + fmtBytes(bigBlk) + (bigBlk < 50000 ? " <span class='bad'>(too small for a secure connection: lower the color depth on Settings)</span>" : "")
        + "<br><small>A secure (https) connection to an online service needs a block of about 50 KB. Every new online feature has to fit in what is left.</small></td></tr>";
@@ -5895,14 +6346,25 @@ void saveSettingsFromForm() {
   cfg.hopSec = (int)num("hop", 0, 3600, cfg.hopSec);  cfg.hopPx = (int)num("hpx", 1, 60, cfg.hopPx);
   flipActive = false; int oldShield = cfg.shield, oldPanels = cfg.panels, oldDepth = cfg.depth; cfg.shield = server.arg("shd").toInt() == 2 ? 2 : 1; cfg.panels = panelsFromArg(server.arg("pnl").toInt()); if (server.hasArg("tlo")) cfg.tile = server.arg("tlo").toInt() == 1 ? 1 : 0;
   { int dp = server.arg("cdp").toInt(); if (dp >= 1 && dp <= 8) cfg.depth = dp; }
-  cfg.idleMask = (server.hasArg("isc") ? 1 : 0) | (server.hasArg("isb") ? 2 : 0) | (server.hasArg("isl") ? 4 : 0); if (!cfg.idleMask) cfg.idleMask = 1;
+  cfg.idleMask = (server.hasArg("isc") ? 1 : 0) | (server.hasArg("isb") ? 2 : 0) | (server.hasArg("isl") ? 4 : 0) | (server.hasArg("ism") ? 8 : 0); if (!cfg.idleMask) cfg.idleMask = 1;
   cfg.idleRand = server.hasArg("irn"); cfg.idleIp = server.hasArg("iip"); cfg.idleFly = server.hasArg("ifl"); cfg.idleCycle = (int)num("icy", 10, 3600, cfg.idleCycle);
   cfg.clk24 = server.arg("c24").toInt() == 1; { int df = server.arg("dfm").toInt(); cfg.dateFmt = (df >= 0 && df < 5) ? df : 0; }
   auto hexArg = [](const char *n, uint32_t cur) -> uint32_t {
     String v = server.arg(n); if (v.length() == 7 && v[0] == '#') return (uint32_t)strtoul(v.c_str() + 1, nullptr, 16); return cur; };
   cfg.hideComm = server.hasArg("hc"); cfg.hideMil = server.hasArg("hm"); cfg.hidePriv = server.hasArg("hp");
   cfg.fnSpace = server.hasArg("fsp");
-  cfg.alMode = (int)num("alm", 0, 2, cfg.alMode); cfg.l3Mode = server.arg("l3m").toInt() == 1 ? 1 : 0; cfg.alCode = server.hasArg("alc"); cfg.alScroll = server.hasArg("als"); cfg.aeroPriv = server.hasArg("apv"); cfg.cntPos = server.arg("cnp").toInt() == 1 ? 1 : 0;
+  cfg.alMode = (int)num("alm", 0, 2, cfg.alMode); cfg.l3Mode = server.arg("l3m").toInt() == 1 ? 1 : 0; cfg.alCode = server.hasArg("alc"); cfg.alScroll = server.hasArg("als"); cfg.aeroPriv = server.hasArg("apv");
+#ifdef FW_MINER
+  { bool wasOn = cfg.mOn; String oh = cfg.mHost, oa = cfg.mAddr; int op = cfg.mPort; float od = cfg.mDiff;
+    cfg.mOn = server.hasArg("mon"); cfg.mPause = server.hasArg("mpz"); cfg.mClk = server.hasArg("mclk");
+    if (server.hasArg("mhost")) { String v = mnCleanText(server.arg("mhost"), false); if (v.length() && v.length() <= 64) cfg.mHost = v; }
+    if (server.hasArg("maddr")) { String v = mnCleanText(server.arg("maddr"), true); if (v.length() <= 90) cfg.mAddr = v; }
+    cfg.mPort = (int)num("mport", 1, 65535, cfg.mPort); cfg.mDuty = (int)num("mduty", 10, 100, cfg.mDuty);
+    cfg.mCore = server.arg("mcore").toInt() == 1 ? 1 : 0; cfg.mFps = (int)num("mfps", 1, 4, cfg.mFps); cfg.mDiff = num("mdiff", 0.0001f, 1000000.0f, cfg.mDiff);
+    if (wasOn != cfg.mOn || oh != cfg.mHost || oa != cfg.mAddr || op != cfg.mPort || od != cfg.mDiff) mnReconnect = true;
+  }
+#endif
+   cfg.cntPos = server.arg("cnp").toInt() == 1 ? 1 : 0;
   cfg.minAlt = (int)num("mina", 0, 60000, cfg.minAlt); cfg.maxAlt = (int)num("maxa", 0, 60000, cfg.maxAlt);
   cfg.minMph = (int)num("minm", 0, 2000, cfg.minMph);  cfg.maxMph = (int)num("maxm", 0, 2000, cfg.maxMph);
   { int mask = 0; for (int i = 0; i < 6; i++) { char nm[3] = {'k', (char)('0' + i), 0}; if (server.hasArg(nm)) mask |= 1 << i; } cfg.catMask = mask ? mask : 63; }
@@ -6172,7 +6634,11 @@ String exportSettings(bool secrets) {
   d["mvx"] = cfg.moveX; d["mvy"] = cfg.moveY; d["hop"] = cfg.hopSec; d["hpx"] = cfg.hopPx;
   d["imk"] = cfg.idleMask; d["irn"] = cfg.idleRand; d["iip"] = cfg.idleIp; d["ifl"] = cfg.idleFly; d["icy"] = cfg.idleCycle; d["c24"] = cfg.clk24; d["dfm"] = cfg.dateFmt;
   d["gnd"] = cfg.showGround; d["logp"] = cfg.logOnPanel; d["rdr"] = cfg.showRadar; d["route"] = cfg.needRoute;
-  d["hc"] = cfg.hideComm; d["hm"] = cfg.hideMil; d["hp"] = cfg.hidePriv; d["fsp"] = cfg.fnSpace; d["alm"] = cfg.alMode; d["alc"] = cfg.alCode; d["l3m"] = cfg.l3Mode; d["l4m"] = cfg.l4Mode; d["als"] = cfg.alScroll; d["apv"] = cfg.aeroPriv; d["cnp"] = cfg.cntPos;
+  d["hc"] = cfg.hideComm; d["hm"] = cfg.hideMil; d["hp"] = cfg.hidePriv; d["fsp"] = cfg.fnSpace; d["alm"] = cfg.alMode; d["alc"] = cfg.alCode; d["l3m"] = cfg.l3Mode; d["l4m"] = cfg.l4Mode; d["als"] = cfg.alScroll; d["apv"] = cfg.aeroPriv;
+#ifdef FW_MINER
+  d["mon"] = cfg.mOn; d["mpz"] = cfg.mPause; d["mclk"] = cfg.mClk; d["mhost"] = cfg.mHost; d["maddr"] = cfg.mAddr; d["mport"] = cfg.mPort; d["mdiff"] = cfg.mDiff; d["mduty"] = cfg.mDuty; d["mcore"] = cfg.mCore; d["mfps"] = cfg.mFps;
+#endif
+   d["cnp"] = cfg.cntPos;
   d["nen"] = cfg.nightOn; d["nst"] = cfg.nightStart; d["nnd"] = cfg.nightEnd; d["nbr"] = cfg.nightBri;
   d["tfn"] = cfg.timeFont; d["cfn"] = cfg.cityFont; d["ccy"] = cfg.colCity; d["cic"] = cfg.colIcon;
   d["brw"] = cfg.border; d["brc"] = cfg.colBorder; d["ctm"] = cfg.colTime; d["cdt"] = cfg.colDate; d["cst"] = cfg.colScan;
@@ -6198,9 +6664,15 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   setF("lat", cfg.lat, -90, 90); setF("lon", cfg.lon, -180, 180); setF("rad", cfg.radius, 1, 100);
   setI("poll", cfg.poll, 15, 3600); setI("cap", cfg.aeroCap, 0, 2000); setI("cyc", cfg.cycle, 2, 120); setI("bri", cfg.brightness, 5, 255);
   setI("mvx", cfg.moveX, 50, 5000); setI("mvy", cfg.moveY, 50, 20000); setI("hop", cfg.hopSec, 0, 3600); setI("hpx", cfg.hopPx, 1, 60);
-  setI("imk", cfg.idleMask, 1, 7); setB("irn", cfg.idleRand); setB("iip", cfg.idleIp); setB("ifl", cfg.idleFly); setI("icy", cfg.idleCycle, 10, 3600); setB("c24", cfg.clk24); setI("dfm", cfg.dateFmt, 0, 4);
+  setI("imk", cfg.idleMask, 1, 15); setB("irn", cfg.idleRand); setB("iip", cfg.idleIp); setB("ifl", cfg.idleFly); setI("icy", cfg.idleCycle, 10, 3600); setB("c24", cfg.clk24); setI("dfm", cfg.dateFmt, 0, 4);
   setB("gnd", cfg.showGround); setB("logp", cfg.logOnPanel); setB("rdr", cfg.showRadar); setB("route", cfg.needRoute);
-  setB("hc", cfg.hideComm); setB("hm", cfg.hideMil); setB("hp", cfg.hidePriv); setB("fsp", cfg.fnSpace); setI("alm", cfg.alMode, 0, 2); setB("alc", cfg.alCode); setB("apv", cfg.aeroPriv); setI("l3m", cfg.l3Mode, 0, 1); setI("l4m", cfg.l4Mode, 0, 1); setB("als", cfg.alScroll); setI("cnp", cfg.cntPos, 0, 1);
+  setB("hc", cfg.hideComm); setB("hm", cfg.hideMil); setB("hp", cfg.hidePriv); setB("fsp", cfg.fnSpace); setI("alm", cfg.alMode, 0, 2); setB("alc", cfg.alCode); setB("apv", cfg.aeroPriv);
+#ifdef FW_MINER
+  setB("mon", cfg.mOn); setB("mpz", cfg.mPause); setB("mclk", cfg.mClk); setS("mhost", cfg.mHost); setS("maddr", cfg.mAddr);
+  setI("mport", cfg.mPort, 1, 65535); setF("mdiff", cfg.mDiff, 0.0001f, 1000000.0f); setI("mduty", cfg.mDuty, 10, 100); setI("mcore", cfg.mCore, 0, 1); setI("mfps", cfg.mFps, 1, 4);
+  mnReconnect = true;
+#endif
+   setI("l3m", cfg.l3Mode, 0, 1); setI("l4m", cfg.l4Mode, 0, 1); setB("als", cfg.alScroll); setI("cnp", cfg.cntPos, 0, 1);
   setB("nen", cfg.nightOn); setI("nst", cfg.nightStart, 0, 1439); setI("nnd", cfg.nightEnd, 0, 1439); setI("nbr", cfg.nightBri, 0, 255);
   setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 6); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
   setI("brw", cfg.border, 0, 3); setU("brc", cfg.colBorder);
@@ -6572,11 +7044,14 @@ void setupWeb() {
     String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:640px;margin:1em auto;padding:0 1em}.b{border:1px solid #ccc;border-radius:6px;padding:.6em 1em;margin:.8em 0}button{padding:.6em 1.2em;font-size:1em}summary{cursor:pointer;color:#06c;margin:.3em 0}h3{margin:1.2em 0 .2em}</style></head><body><h2>Online services and their terms</h2>"
            "<p>FlyoverWall includes no data service of its own. It connects to the services below with <b>your own</b> account or your own browser, and their terms are between you and them. <b>Tick only the services you will use.</b> Each one stays off until you tick it and press Save, and you can read what you are agreeing to first.</p>"
            "<form method='POST' action='/terms'>");
-    { String on; const char *nm[] = {"OpenSky", "FlightAware", "Maps and ZIP", "Open-Meteo weather", "Sports", "Stocks", "Airport weather", "Free routes (adsbdb)"}; for (int i = 0; i < 8; i++) if (cfg.terms & (1 << i)) { if (on.length()) on += ", "; on += nm[i]; } h += String("<p style='background:#eef6ee;padding:.5em;border-radius:6px'><b>Accepted now:</b> ") + (on.length() ? on : String("nothing yet")) + "</p>"; }
+    { String on; const char *nm[] = {"OpenSky", "FlightAware", "Maps and ZIP", "Open-Meteo weather", "Sports", "Stocks", "Airport weather", "Free routes (adsbdb)", "Bitcoin pool"}; for (int i = 0; i < 9; i++) if (cfg.terms & (1 << i)) { if (on.length()) on += ", "; on += nm[i]; } h += String("<p style='background:#eef6ee;padding:.5em;border-radius:6px'><b>Accepted now:</b> ") + (on.length() ? on : String("nothing yet")) + "</p>"; }
     h += F("<h3>For planes</h3><p><small>Needed for Planes overhead, and for the information board when planes interrupt it. An information board only needs none of these.</small></p>");
     h += String("<div class='b'><label><input type='checkbox' name='os' value='1'") + ((cfg.terms & 1) ? " checked" : "") + "> <b>OpenSky Network</b> (aircraft positions)</label><p style='margin:.2em 0'><small>Needed for: planes. You need: your own free OpenSky account and API client.</small></p><details><summary>What you are agreeing to</summary><p>I have my own OpenSky account and API client, I have read the <a href='https://opensky-network.org/about/terms-of-use' target='_blank'>OpenSky terms of use</a>, and I will use it only as they allow (their free access is intended for non-commercial use).</p></details></div>";
     h += String("<div class='b'><label><input type='checkbox' name='fa' value='1'") + ((cfg.terms & 2) ? " checked" : "") + "> <b>FlightAware AeroAPI</b> (routes, aircraft, tracked flights)</label><p style='margin:.2em 0'><small>Optional. You need: your own FlightAware AeroAPI key (may cost money).</small></p><details><summary>What you are agreeing to</summary><p>I have my own FlightAware AeroAPI key, I have read the <a href='https://www.flightaware.com/about/termsofuse' target='_blank'>FlightAware terms</a>, I will use it only as my plan allows, and I understand lookups may cost me money.</p></details></div>";
     h += String("<div class='b'><label><input type='checkbox' name='ab' value='1'") + ((cfg.terms & 128) ? " checked" : "") + "> <b>adsbdb.com free routes</b> (optional: routes without a FlightAware key, or after its daily lookups run out)</label><p style='margin:.2em 0'><small>Optional. No key needed. Routes come from a callsign table, so they can be wrong.</small></p><details><summary>What you are agreeing to</summary><p>I understand this is a free public service from <a href='https://www.adsbdb.com' target='_blank'>adsbdb.com</a> (api.adsbdb.com, by mrjackwills) and that it can change or stop at any time. Its flight route data is credited to David Taylor and Jim Mason, and the service states that route data may not be copied, published or incorporated into other databases without David J Taylor's explicit permission. I will use it only for my own display at home, not commercially, and I will not copy or republish what it returns. The board asks about one callsign at a time over a secure connection, keeps the answers only in memory (the last 100 flights), and uses it when FlightAware is off or has used its daily lookups, and for a flight FlightAware found no route for.</p></details></div>";
+#ifdef FW_MINER
+    h += String("<div class='b'><label><input type='checkbox' name='mpl' value='1'") + ((cfg.terms & 256) ? " checked" : "") + "> <b>Bitcoin mining pool</b> (optional: the Bitcoin miner, ESP32-S3 sign only)</label><p style='margin:.2em 0'><small>Optional. No key needed. You type your own public Bitcoin address under Settings, tab 4.</small></p><details><summary>What you are agreeing to</summary><p>I understand that turning on the miner connects this sign to the Bitcoin mining pool I type under Settings (the default is the public solo pool public-pool.io) over a plain (not encrypted) connection, and that the pool sees my Bitcoin address, any worker name I add, and this sign's public IP address. I understand the sign adds only a tiny share of the network's work, so the chance of finding a block is essentially zero, that mining uses a little power and makes the chip warmer, and that it earns nothing unless a pool pays out. I will read the pool's own terms. The mining code follows <a href='https://github.com/BitMaker-hub/NerdMiner_v2' target='_blank'>NerdMiner v2</a> (GPL-3.0).</p></details></div>";
+#endif
     h += String("<div class='b'><label><input type='checkbox' name='mp' value='1'") + ((cfg.terms & 4) ? " checked" : "") + "> <b>Map, address and ZIP lookup</b> (location page, runs in your browser)</label><p style='margin:.2em 0'><small>Optional. Used only to find your location. No key needed.</small></p><details><summary>What you are agreeing to</summary><p>I have read the <a href='https://operations.osmfoundation.org/policies/tiles/' target='_blank'>OpenStreetMap tile policy</a> and the <a href='https://operations.osmfoundation.org/policies/nominatim/' target='_blank'>Nominatim policy</a>, I will use the map lightly for setting up my own display, and I understand ZIP lookup uses <a href='https://zippopotam.us' target='_blank'>Zippopotam.us</a>.</p></details></div>";
     h += F("<h3>For the optional screens</h3><p><small>Sports, stocks and airport weather run on the screens you set up under Settings, tab 4. Weather runs on the clock screensaver.</small></p>");
     h += String("<div class='b'><label><input type='checkbox' name='wx' value='1'") + ((cfg.terms & 8) ? " checked" : "") + "> <b>Open-Meteo weather</b> (optional: today's weather on the clock screensaver)</label><p style='margin:.2em 0'><small>Optional. No key needed.</small></p><details><summary>What you are agreeing to</summary><p>I have read the <a href='https://open-meteo.com/en/terms' target='_blank'>Open-Meteo terms</a>. I will use it only as their free tier allows, which is for non-commercial personal use such as my own display at home. I understand the board sends my home coordinates to open-meteo.com about once an hour, over a plain (not encrypted) connection, and that weather data is by <a href='https://open-meteo.com' target='_blank'>Open-Meteo.com</a> under CC BY 4.0.</p></details></div>";
@@ -6589,7 +7064,11 @@ void setupWeb() {
   });
   server.on("/terms", HTTP_POST, []() {
     if (!checkAuth()) return server.requestAuthentication();
-    int t = (server.hasArg("os") ? 1 : 0) | (server.hasArg("fa") ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (server.hasArg("wx") ? 8 : 0) | (server.hasArg("sp") ? 16 : 0) | (server.hasArg("st") ? 32 : 0) | (server.hasArg("av") ? 64 : 0) | (server.hasArg("ab") ? 128 : 0);
+    int t = (server.hasArg("os") ? 1 : 0) | (server.hasArg("fa") ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (server.hasArg("wx") ? 8 : 0) | (server.hasArg("sp") ? 16 : 0) | (server.hasArg("st") ? 32 : 0) | (server.hasArg("av") ? 64 : 0) | (server.hasArg("ab") ? 128 : 0)
+#ifdef FW_MINER
+      | (server.hasArg("mpl") ? 256 : 0)
+#endif
+      ;
     if (t != cfg.terms) { cfg.terms = t; time_t n = time(nullptr); cfg.termsAt = n > 1700000000 ? (long)n : 0; saveCfg(); osToken = ""; osNextPoll = 0; planeKey[0] = 0; idleKey[0] = 0; wxNext = 0; wxOk = false; spResetSched(); avReset(); dbg("Terms accepted: OpenSky %d, FlightAware %d, maps %d, weather %d, sports %d, stocks %d\n", t & 1, (t >> 1) & 1, (t >> 2) & 1, (t >> 3) & 1, (t >> 4) & 1, (t >> 5) & 1); }
     server.sendHeader("Location", "/terms"); server.send(303);
   });
@@ -6652,7 +7131,7 @@ void setupWeb() {
       else if (signPlanes() && !server.hasArg("os")) err = "Tick the OpenSky terms box to continue.";
       else if (cfg.aeroKey.length() && !server.hasArg("fa")) err = "Tick the FlightAware terms box, or clear the key.";
       if (!err.length()) {
-        cfg.terms = (server.hasArg("os") && cfg.osId.length() && cfg.osSecret.length() ? 1 : 0) | (server.hasArg("fa") && cfg.aeroKey.length() ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (cfg.terms & 248);
+        cfg.terms = (server.hasArg("os") && cfg.osId.length() && cfg.osSecret.length() ? 1 : 0) | (server.hasArg("fa") && cfg.aeroKey.length() ? 2 : 0) | (server.hasArg("mp") ? 4 : 0) | (cfg.terms & 504);
         { time_t n = time(nullptr); cfg.termsAt = n > 1700000000 ? (long)n : 0; }
         cfg.needRoute = cfg.aeroKey.length() > 0;            // no FlightAware key: show planes without routes
         saveCfg(); osToken = ""; osNextPoll = 0; planeKey[0] = 0; idleKey[0] = 0;
@@ -7119,6 +7598,7 @@ void setup() {
   WiFi.setAutoReconnect(true);
   if (cfg.ssid.length() == 0 || cfg.ssid == "YOUR_WIFI_NAME") WiFi.begin();   // reuse the Wi-Fi the board already knows
   else WiFi.begin(cfg.ssid.c_str(), cfg.pass.c_str());
+  startMiner();
   drawStatus();
 }
 
@@ -7150,7 +7630,7 @@ void loop() {
     else { planeCount = 0; if (signTracks()) serviceTracks(); }
     if (cfg.signMode == 0) { wxTick(); spTick(); avTick(); } else if (cfg.signMode != 3) infoTick();
   }
-  if (millis() - lastDraw > 250) {
+  if (millis() - lastDraw > (mnAllowed() && cfg.mFps < 4 ? 1000UL / cfg.mFps : 250UL)) {
     lastDraw = millis();
     applyBrightness();
     drawStatus();
