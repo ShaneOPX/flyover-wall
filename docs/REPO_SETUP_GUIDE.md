@@ -10,7 +10,7 @@ Nothing here is pushed for you. Do these in order when you are ready to publish.
 
 ## 1. Create the repository
 1. On github.com create **ShaneOPX/flyover-wall**, public, empty (no README, no license).
-2. In a terminal inside this folder: `git init`, `git add .`, `git commit -s -m "Initial release 20261223d"`, add the remote, then push when you decide.
+2. In a terminal inside this folder: `git init`, `git add .`, `git commit -s -m "Initial release 20261223e"`, add the remote, then push when you decide.
 
 ## 2. Turn on Issues and Discussions
 Run `./setup_repo.sh` (needs `gh auth login` first). It enables Issues and Discussions and creates labels. Or do it by hand in Settings, General, Features.
@@ -41,7 +41,7 @@ The forms in `.github/DISCUSSION_TEMPLATE/` match the category slugs `q-a`, `sho
 - Venmo: add your profile link on the commented line.
 
 ## 6. Releases
-For each build: Releases, Draft a new release, tag it (for example `v20261223d`), attach the `.ino` files for both boards and the partitions files, and paste the "New in" notes. Source code links appear automatically, which satisfies the GPL source requirement for downloads.
+For each build: Releases, Draft a new release, tag it (for example `v20261223e`), attach the `.ino` files for both boards and the partitions files, and paste the "New in" notes. Source code links appear automatically, which satisfies the GPL source requirement for downloads.
 
 ## 7. Selling signs (reminder)
 Under GPL-3.0 you must give each buyer the source (a link in the box is fine) and not prevent re-flashing. Keep the OpenSky, FlightAware and other service terms in mind: each customer should use their own account.

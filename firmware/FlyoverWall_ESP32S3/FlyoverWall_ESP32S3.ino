@@ -16,6 +16,9 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261223e-S3) WI-FI PICKER: the setup wizard and Settings now show a list of the Wi-Fi networks the display can see (strongest first, with signal strength), plus Scan again and Other (type the name) for hidden networks, instead of a box you had to type in.
+// (20261223e-S3) SETUP SCREEN WORDS: step 2 on the panels now says Web or app, so the web address (or the SignHQ app) is clearly the way in.
+// (20261223e-S3) COLOR BARS TEST: the panel test page (/hwtest) has a new button, Show color bars. For 45 seconds the whole sign shows eight bars (red, green, blue, yellow, cyan, magenta, white, gray) on the upper half and again on the lower half, so a missing or weak color wire shows up at once.
 // (20261223d) ESP32 CORE 4.x: the remote access encryption now uses the PSA crypto calls when the classic mbedtls headers are missing, so the build compiles on ESP32 Arduino core 4.x as well as 3.x. (The ESP32 build still only fits on 3.x.)
 // (20261223d) SMALLER SCREEN COUNTER: the 1/2, 2/2 counter at the top right (and on the airport weather screen) now uses the smallest font, like the one under the logo.
 // (20261223d-S3) LOGOS AT 32 COLORS: new logos are saved with at most 32 colors (a 64 byte palette plus one byte per pixel, 2368 bytes) instead of 4608 bytes, so each logo takes one flash block instead of two and the board holds about twice as many. The Logos page has a checkbox for it (on by default) and a button that converts the logos already saved. Old full color logos still work.
@@ -1708,7 +1711,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223d-S3"
+#define FW_VERSION  "20261223e-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -5536,7 +5539,7 @@ void applyBrightness() {                                   // day brightness, or
   if (b != curBri) { dma->setBrightness8(b); curBri = b; }
 }
 
-unsigned long hwTestUntil = 0; bool hwTestDrawn = false;   // /hwtest: numbered test pattern on the panels
+unsigned long hwTestUntil = 0; bool hwTestDrawn = false; bool hwTestBars = false;   // /hwtest: numbered test pattern on the panels
 #ifdef FW_BIGSIGNS
 void drawHwTestRaw() {                                       // big signs: the chain as wired, panel 1 first. Each panel shows its own up arrow, so a panel mounted upside down shows it pointing down
   static const uint8_t col[6][3] = {{255, 60, 60}, {60, 255, 60}, {70, 120, 255}, {255, 220, 0}, {0, 220, 255}, {255, 80, 255}};
@@ -5550,9 +5553,23 @@ void drawHwTestRaw() {                                       // big signs: the c
   hw75->setTextSize(1);
 }
 #endif
+template <class G> void drawBarsOn(G *g, int w) {          // eight color bars across the sign, the same bars on the upper half (rows 0-31) and the lower half (rows 32-63)
+  static const uint8_t col[8][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}, {255, 255, 0}, {0, 255, 255}, {255, 0, 255}, {255, 255, 255}, {128, 128, 128}};
+  g->clearScreen();
+  for (int i = 0; i < 8; i++) {
+    int x0 = i * w / 8, x1 = (i + 1) * w / 8; uint16_t c = C(col[i][0], col[i][1], col[i][2]);
+    g->fillRect(x0, 0, x1 - x0, 30, c); g->fillRect(x0, 34, x1 - x0, 30, c);     // a 4 pixel black gap marks the line between the halves
+  }
+}
 void drawHwTest() {                                        // one 64 x 64 tile per panel: colored frame, up arrow, big number
   if (hwTestDrawn) return;
   hwTestDrawn = true;
+  if (hwTestBars) {
+#ifdef FW_BIGSIGNS
+    if (cfg.panels > 3) { drawBarsOn(hw75, cfg.panels * 64); return; }
+#endif
+    drawBarsOn(dma, dma->width()); return;
+  }
 #ifdef FW_BIGSIGNS
   if (cfg.panels > 3) { drawHwTestRaw(); return; }
 #endif
@@ -5592,14 +5609,14 @@ void drawSetupScreen() {                                   // plain instructions
     dma->setTextColor(C(255, 255, 255)); dma->setCursor(2, 13); dma->print("1 Join this Wi-Fi:");
     dma->setTextColor(C(0, 220, 255)); dma->setCursor(2, 23); dma->print("FlyoverWall-Setup");
     dma->setTextColor(C(170, 170, 170)); dma->setCursor(2, 33); dma->print(cfg.webPass == DEF_WEB_PASS ? "Password: password" : "Password: your own");
-    dma->setTextColor(C(255, 255, 255)); dma->setCursor(2, 45); dma->print("2 Then open:");
+    dma->setTextColor(C(255, 255, 255)); dma->setCursor(2, 45); dma->print("2 Web or app, open:");
     dma->setTextColor(C(0, 255, 120)); dma->setCursor(2, 55); dma->print("192.168.4.1");
     if (flipActive) { dma->setTextColor(C(170, 170, 170)); dma->setCursor(84, 45); dma->print(cfg.shield == 2 ? "Map V2" : "Map V1"); }   // which adapter version this screen is using
   } else {
     dma->print("FINISH SETUP");
-    dma->setTextColor(C(255, 255, 255)); dma->setCursor(2, 13); dma->print("Wi-Fi joined. Open:");
+    dma->setTextColor(C(255, 255, 255)); dma->setCursor(2, 13); dma->print("Web or app, open:");
     dma->setTextColor(C(0, 255, 120)); dma->setCursor(2, 24); dma->print(ip.c_str());
-    dma->setTextColor(C(255, 255, 255)); dma->setCursor(2, 36); dma->print("or in your browser:");
+    dma->setTextColor(C(255, 255, 255)); dma->setCursor(2, 36); dma->print("or use this name:");
     dma->setTextColor(C(0, 220, 255)); dma->setCursor(2, 46); dma->print("flyoverwall.local");
   }
 }
@@ -5884,6 +5901,26 @@ String usageHtml() {                                       // credit counter sho
   return o + b;
 }
 String esc(String s) { s.replace("&", "&amp;"); s.replace("<", "&lt;"); s.replace(">", "&gt;"); s.replace("\"", "&quot;"); return s; }
+String wifiPickerHtml(const String &raw) {                // a list of nearby Wi-Fi networks; the typing box stays for hidden networks and for browsers without scripts
+  String cur = raw, js = raw;                              // cur goes into an HTML attribute, js into a script string
+  cur.replace("&", "&amp;"); cur.replace("'", "&#39;"); cur.replace("<", "&lt;"); cur.replace(">", "&gt;");
+  js.replace("\\", "\\\\"); js.replace("'", "\\'"); js.replace("<", "\\x3c"); js.replace("\r", ""); js.replace("\n", "");
+  String h = "<label>Wi-Fi network<select id='wsel' onchange='wPick()'><option value=''>Looking for networks...</option></select></label>"
+             "<p style='margin:.2em 0'><button type='button' onclick='wScan()'>Scan again</button> <small>The display only sees 2.4 GHz networks.</small></p>"
+             "<label id='woth'>Wi-Fi name<input name='ssid' id='wssid' value='" + cur + "' autocomplete='off'></label>";
+  h += "<script>var wCur='" + js + "';";
+  h += R"X(
+function wPick(){var s=document.getElementById('wsel'),i=document.getElementById('wssid'),o=document.getElementById('woth');
+if(s.value==='\u0001'){o.style.display='';i.value='';i.focus();}else if(s.value!==''){o.style.display='none';i.value=s.value;}else{o.style.display='none';i.value=wCur;}}
+function wScan(){var s=document.getElementById('wsel');s.innerHTML='';var a=document.createElement('option');a.value='';a.textContent='Scanning (about 5 seconds)...';s.appendChild(a);
+fetch('/wifi/scan').then(function(r){return r.json();}).then(function(l){s.innerHTML='';var f=document.createElement('option');f.value='';f.textContent=wCur?'Keep '+wCur:'Choose your Wi-Fi...';s.appendChild(f);
+l.forEach(function(n){var o=document.createElement('option');o.value=n.s;o.textContent=n.s+'  -  '+['weak','fair','good','strong'][n.q]+(n.l?'':', open');s.appendChild(o);if(n.s===wCur)o.selected=true;});
+var x=document.createElement('option');x.value='\u0001';x.textContent='Other (type the name)...';s.appendChild(x);wPick();}).catch(function(){s.innerHTML='';var x=document.createElement('option');x.value='\u0001';x.textContent='Other (type the name)...';s.appendChild(x);s.value='\u0001';wPick();});}
+wScan();
+)X";
+  h += "</script>";
+  return h;
+}
 String fld(const char *label, const char *name, const String &val, const char *type, const char *ph, const char *step) {
   return String("<label>") + label + "<input type='" + type + "' step='" + step + "' name='" + name + "' value='" + esc(val) + "' placeholder='" + ph + "'></label>";
 }
@@ -6248,7 +6285,7 @@ void sendSettings(const String &msg) {
   spgFlush(h, fl0, false);
   h += F("<h3>Wi-Fi (2.4 GHz)</h3><small>Changing these reboots the board. If it can't join, it falls back to the Wi-Fi it knew before.</small>");
   spgFlush(h, fl0, false);
-  h += fld("Wi-Fi name", "ssid", cfg.ssid, "text", "", "");
+  h += wifiPickerHtml(cfg.ssid);
   spgFlush(h, fl0, false);
   h += fld("Wi-Fi password", "pass", "", "password", cfg.pass.length() ? "(saved)" : "", "");
   spgFlush(h, fl0, false);
@@ -6950,10 +6987,8 @@ String obPage(int s, const String &err) {
     h += F("<h3>Home Wi-Fi</h3><p>The display needs your home Wi-Fi (2.4 GHz).</p>");
     if (WiFi.status() == WL_CONNECTED) h += "<p class='ok'>Connected to " + esc(WiFi.SSID()) + ". Leave this blank to keep it.</p>";
     else h += F("<p class='e'>Not connected to a Wi-Fi network yet.</p>");
-    int n = WiFi.scanNetworks();
-    h += F("<label>Wi-Fi name<input name='ssid' list='nets' autocomplete='off'></label><datalist id='nets'>");
-    for (int i = 0; i < n && i < 15; i++) h += "<option value='" + esc(WiFi.SSID(i)) + "'>";
-    h += F("</datalist><label>Wi-Fi password<input type='password' name='wp' autocomplete='off'></label><p><small>Saving a new network restarts the display. Reconnect your phone or computer to your home Wi-Fi, then open <b>http://flyoverwall.local/setup?s=4</b> to continue.</small></p>");
+    h += wifiPickerHtml("");
+    h += F("<label>Wi-Fi password<input type='password' name='wp' autocomplete='off'></label><p><small>Saving a new network restarts the display. Reconnect your phone or computer to your home Wi-Fi, then open <b>http://flyoverwall.local/setup?s=4</b> to continue.</small></p>");
   } else if (s == 4) {
     h += F("<h3>What should the sign show?</h3><p>You can change this any time on Settings, tab 1 Start.</p>");
     auto card = [&](int v, const char *t, const char *d) { return String("<label style='border:1px solid #ccc;border-radius:6px;padding:.6em 1em;display:block;margin:.5em 0'><input type='radio' name='smd' value='") + v + "'" + (cfg.signMode == v ? " checked" : "") + "> <b>" + t + "</b><br><small>" + d + "</small></label>"; };
@@ -7749,9 +7784,11 @@ void setupWeb() {
            "<li>The numbers should read 1, 2, 3 from left to right with every arrow pointing up. Backwards or upside down means the panels are chained or mounted the other way around.</li>"
            "<li>The frames should be red, green and blue. Wrong colors or scrambled dots usually mean the wrong adapter board version.</li></ul>");
     if (server.hasArg("shown")) h += F("<p style='background:#dfd;padding:.5em;border-radius:4px'><b>The test pattern is on the panels now.</b></p>");
+    if (server.hasArg("bars")) h += F("<p style='background:#dfd;padding:.5em;border-radius:4px'><b>The color bars are on the panels now.</b> Left to right they are red, green, blue, yellow, cyan, magenta, white and gray, shown on the upper half and again on the lower half. If a color is missing on one half, that half has a weak or missing red, green or blue wire: a bar that should be yellow shows green when red is missing, magenta shows red when blue is missing, and white shows yellow when blue is missing.</p>");
     h += String("<form method='POST' action='/hwtest/run'><label>Number of panels in my sign<select name='pnl'>") + panelOpts(cfg.panels) + "</select></label>"
          "<label>SeenGreat adapter board version<select name='shd'><option value='1'" + (cfg.shield == 1 ? " selected" : "") + ">V1.x (rev 1.x)</option><option value='2'" + (cfg.shield == 2 ? " selected" : "") + ">V2.x (rev 2.x)</option></select></label>"
          "<button type='submit'>Save and show the test pattern</button></form>"
+         "<form method='POST' action='/hwtest/bars' style='margin-top:.6em'><button type='submit'>Show color bars (checks the red, green and blue wires)</button></form>"
          "<form method='POST' action='/hwtest/stop' style='margin-top:.6em'><button type='submit'>Stop the test now</button></form>"
          "<p><small>If you change the panel count or board version, the display restarts first (about 20 seconds), then shows the pattern.</small></p>"
          "<p><a href='/settings'>Settings</a> &middot; <a href='/setup'>Setup wizard</a></p>" FW_FOOT "</body></html>";
@@ -7766,8 +7803,27 @@ void setupWeb() {
       server.send(200, "text/html", "<html><body style='font-family:sans-serif'><h3>Saved. Restarting the display...</h3><p>The test pattern shows for 45 seconds after it starts. Reconnect in about 20 seconds: <a href='/hwtest'>test page</a></p></body></html>");
       delay(800); ESP.restart(); return;
     }
-    hwTestUntil = millis() + 45000UL; hwTestDrawn = false;
+    hwTestBars = false; hwTestUntil = millis() + 45000UL; hwTestDrawn = false;
     server.sendHeader("Location", "/hwtest?shown=1"); server.send(303);
+  });
+  server.on("/wifi/scan", HTTP_GET, []() {                  // the Wi-Fi picker: nearby networks, strongest first, one line per name
+    if (!checkAuth()) return server.requestAuthentication();
+    int n = WiFi.scanNetworks();
+    JsonDocument d; JsonArray a = d.to<JsonArray>(); String seen = "|";
+    for (int k = 0; k < 20; k++) {                                         // up to 20 networks, strongest first
+      int best = -1;
+      for (int i = 0; i < n; i++) { String nm = WiFi.SSID(i); if (!nm.length() || seen.indexOf("|" + nm + "|") >= 0) continue; if (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)) best = i; }
+      if (best < 0) break;
+      String nm = WiFi.SSID(best); seen += nm + "|"; int r = WiFi.RSSI(best);
+      JsonObject o = a.add<JsonObject>(); o["s"] = nm; o["q"] = r > -55 ? 3 : r > -67 ? 2 : r > -78 ? 1 : 0; o["l"] = WiFi.encryptionType(best) != WIFI_AUTH_OPEN ? 1 : 0;
+    }
+    WiFi.scanDelete();
+    String out; serializeJson(d, out); server.send(200, "application/json", out);
+  });
+  server.on("/hwtest/bars", HTTP_POST, []() {               // color bars: shows a missing or weak red, green or blue wire
+    if (!checkAuth()) return server.requestAuthentication();
+    hwTestBars = true; hwTestUntil = millis() + 45000UL; hwTestDrawn = false;
+    server.sendHeader("Location", "/hwtest?bars=1"); server.send(303);
   });
   server.on("/hwtest/stop", HTTP_POST, []() {
     if (!checkAuth()) return server.requestAuthentication();
