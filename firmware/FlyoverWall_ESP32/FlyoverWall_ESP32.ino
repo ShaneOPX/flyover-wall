@@ -13,6 +13,7 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
+// (20261222h) REMOTE ACCESS (OPTIONAL): the SignHQ iPhone app can now change settings and show messages when you are away from home Wi-Fi, through signhq.app. Off until the app pairs with the sign over your home network (POST /remote/pair; /remote/unpair turns it off, /remote/status shows it). The sign asks signhq.app for a command every 5 to 300 seconds (the server sets the pace) and posts its settings there when they change. Everything is end-to-end encrypted (AES-256-GCM) with a secret only the phone and sign know; the Wi-Fi name and password, account keys, the web password, firmware and logos are never sent or accepted.
 // (20261222g) No change in this ESP32 build apart from the version number: the new optional Bitcoin miner is ESP32-S3 only.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
@@ -161,6 +162,7 @@
 #include <esp_system.h>
 #include <esp_freertos_hooks.h>   // idle hooks: how busy each processor core is
 #include <Wire.h>                 // I2C for the optional light sensor
+struct RmKeys { bool ok; char id[33]; char auth[44]; uint8_t enc[32]; };   // remote access keys (see "remote access through signhq.app" below)
 // type declared up here: the Arduino IDE puts function prototypes above the first function, and spDrawGame needs it
 struct SpGame {
   uint8_t lg, state, outs, bases, tracked, team;           // state 0 upcoming, 1 live, 2 final; tracked 0 = my team is the away side, 1 = home; bases bit0 first, bit1 second, bit2 third
@@ -1697,7 +1699,9 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261222g"
+#define FW_VERSION  "20261222h"
+bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
+char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
 
 // ---- flight settings ----
@@ -2064,6 +2068,7 @@ void loadCfg() {
   trkApplied = cfg.trkList; parseTracks();
 }
 void saveCfg() {
+  remoteSnapDue = true;
   parseFence(cfg.fence); parseFilters();
   if (cfg.trkList != trkApplied) { trkApplied = cfg.trkList; parseTracks(); }
   Preferences p; p.begin("fw", false);
@@ -5259,6 +5264,20 @@ static void drawSplash() {
   drawMicro(x0 + (area - microW(FW_VERSION)) / 2, two ? 54 : 59, FW_VERSION, C(150, 150, 150));
   dma->setTextWrap(true);
 }
+void remoteMsgPaint() {                                    // a message from the app: big letters, word-wrapped over the whole sign
+  int W = dma->width(), H = dma->height(), len = strlen(remoteMsg);
+  int sz = 2, cpl = W / (6 * sz), lines = H / (8 * sz);
+  if (len > cpl * lines) { sz = 1; cpl = W / 6; lines = H / 8; }
+  dma->clearScreen(); dma->setFont(NULL); dma->setTextSize(sz); dma->setTextColor(C(255, 255, 255)); dma->setTextWrap(false);
+  int i = 0, row = 0;
+  while (i < len && row < lines) {
+    while (i < len && remoteMsg[i] == ' ') i++;
+    int n = len - i; if (n > cpl) { n = cpl; if (remoteMsg[i + n] != ' ') { int b = n; while (b > 0 && remoteMsg[i + b - 1] != ' ') b--; if (b > 0) n = b; } }
+    dma->setCursor(0, row * 8 * sz);
+    for (int k = 0; k < n; k++) dma->write(remoteMsg[i + k]);
+    i += n; row++;
+  }
+}
 void drawStatus() {
   if (splashOn()) { if (!splashDrawn) { drawSplash(); splashDrawn = true; } return; }   // (k) the splash owns the panels for the first 15 s
   if (splashDrawn) { splashDrawn = false; dma->clearScreen(); lastMode = -1; setupShown = -1; }
@@ -5282,6 +5301,10 @@ void drawStatus() {
       return;
     }
     previewUntil = 0; previewDrawn = false; lastMode = -1;   // preview over: back to normal
+  }
+  if (remoteMsgUntil) {                                    // a message from the SignHQ app
+    if ((long)(millis() - remoteMsgUntil) < 0) { if (!remoteMsgDrawn) { remoteMsgPaint(); remoteMsgDrawn = true; } return; }
+    remoteMsgUntil = 0; remoteMsgDrawn = false; lastMode = -1; planeKey[0] = 0; idleKey[0] = 0; idlePx = -1; logSig = -1; idleLast = -1; dma->clearScreen();
   }
   if (spShow.kind && (cfg.signMode == 1 || cfg.signMode == 2)) { rebuildShown(); rebuildTracks(); }   // look again while a screen is up, so a plane can interrupt it
   if (spShow.kind && planeInterrupts()) { spShow.kind = 0; dma->clearScreen(); lastMode = -1; idleKey[0] = 0; idlePx = -1; planeKey[0] = 0; logSig = -1; idleLast = -1; }   // a plane is overhead: it wins
@@ -6442,7 +6465,274 @@ String obPage(int s, const String &err) {
   if (s < 9) h += F("<p><small><a href='/settings'>Skip setup and use Settings</a></small></p>");
   return h + "" FW_FOOT "</body></html>";
 }
+// ======== remote access through signhq.app (optional: the SignHQ app on your phone, away from home Wi-Fi) ========
+// Off until the app pairs with the sign over the home network (POST /remote/pair). Then the sign asks signhq.app for a new command
+// every 5 to 300 seconds (the server says how often), and posts its settings there whenever they change. Everything is end-to-end
+// encrypted with a secret that only the phone and this sign know; signhq.app only stores encrypted messages it cannot read.
+// It never carries the Wi-Fi name or password, account keys, firmware, logos or the web password (see rmKeyOk()).
+#include <mbedtls/md.h>
+#include <mbedtls/gcm.h>
+// ==== remote access: crypto and message format (see docs/relay-spec.md in the SignHQ repository) ====
+// Keys: id, auth and enc come from HMAC-SHA256 of fixed labels, keyed with the 32-byte pairing secret.
+// A message is base64url(seq[4] || nonce[12] || ciphertext || tag[16]), AES-256-GCM, AAD = id + direction letter + seq[4].
+static bool rmHmac(const uint8_t *key, size_t kl, const char *msg, uint8_t out[32]) {
+#ifdef RM_HOST
+  unsigned int ol = 32; return HMAC(EVP_sha256(), key, (int)kl, (const uint8_t *)msg, strlen(msg), out, &ol) != NULL;
+#else
+  return mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, kl, (const uint8_t *)msg, strlen(msg), out) == 0;
+#endif
+}
+static bool rmGcm(bool enc, const uint8_t key[32], const uint8_t iv[12], const uint8_t *aad, size_t al, const uint8_t *in, size_t n, uint8_t *out, uint8_t tag[16]) {
+#ifdef RM_HOST
+  EVP_CIPHER_CTX *c = EVP_CIPHER_CTX_new(); int l = 0, t = 0; bool ok = c != NULL;
+  if (ok) ok = EVP_CipherInit_ex(c, EVP_aes_256_gcm(), NULL, NULL, NULL, enc ? 1 : 0) == 1;
+  if (ok) ok = EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_SET_IVLEN, 12, NULL) == 1;
+  if (ok) ok = EVP_CipherInit_ex(c, NULL, NULL, key, iv, enc ? 1 : 0) == 1;
+  if (ok && !enc) ok = EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_SET_TAG, 16, tag) == 1;
+  if (ok) ok = EVP_CipherUpdate(c, NULL, &l, aad, (int)al) == 1;
+  if (ok) ok = EVP_CipherUpdate(c, out, &l, in, (int)n) == 1;
+  if (ok) ok = EVP_CipherFinal_ex(c, out + l, &t) == 1;
+  if (ok && enc) ok = EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_GET_TAG, 16, tag) == 1;
+  if (c) EVP_CIPHER_CTX_free(c);
+  return ok;
+#else
+  mbedtls_gcm_context g; mbedtls_gcm_init(&g);
+  bool ok = mbedtls_gcm_setkey(&g, MBEDTLS_CIPHER_ID_AES, key, 256) == 0;
+  if (ok) ok = enc ? mbedtls_gcm_crypt_and_tag(&g, MBEDTLS_GCM_ENCRYPT, n, iv, 12, aad, al, in, out, 16, tag) == 0
+                   : mbedtls_gcm_auth_decrypt(&g, n, iv, 12, aad, al, tag, 16, in, out) == 0;
+  mbedtls_gcm_free(&g);
+  return ok;
+#endif
+}
+static void rmRandom(uint8_t *b, size_t n) {
+#ifdef RM_HOST
+  for (size_t i = 0; i < n; i++) b[i] = (uint8_t)(0xA0 + i);
+#else
+  esp_fill_random(b, n);
+#endif
+}
+static size_t rmB64Enc(const uint8_t *in, size_t n, char *out) {                // base64url, no padding
+  static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  size_t o = 0, i = 0;
+  for (; i + 2 < n; i += 3) { uint32_t v = (in[i] << 16) | (in[i + 1] << 8) | in[i + 2]; out[o++] = T[v >> 18]; out[o++] = T[(v >> 12) & 63]; out[o++] = T[(v >> 6) & 63]; out[o++] = T[v & 63]; }
+  if (n - i == 1) { uint32_t v = in[i] << 16; out[o++] = T[v >> 18]; out[o++] = T[(v >> 12) & 63]; }
+  else if (n - i == 2) { uint32_t v = (in[i] << 16) | (in[i + 1] << 8); out[o++] = T[v >> 18]; out[o++] = T[(v >> 12) & 63]; out[o++] = T[(v >> 6) & 63]; }
+  out[o] = 0; return o;
+}
+static int rmB64Dec(const char *in, size_t n, uint8_t *out, size_t cap) {      // returns bytes, or -1
+  uint32_t acc = 0; int bits = 0; size_t o = 0;
+  for (size_t i = 0; i < n; i++) {
+    char c = in[i]; int v;
+    if (c >= 'A' && c <= 'Z') v = c - 'A'; else if (c >= 'a' && c <= 'z') v = c - 'a' + 26; else if (c >= '0' && c <= '9') v = c - '0' + 52;
+    else if (c == '-') v = 62; else if (c == '_') v = 63; else return -1;
+    acc = (acc << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; if (o >= cap) return -1; out[o++] = (uint8_t)(acc >> bits); acc &= (1u << bits) - 1; }
+  }
+  if (bits >= 6) return -1;                                                      // a stray sixth bit: not valid base64url
+  return (int)o;
+}
+static bool rmDerive(RmKeys &k, const uint8_t secret[32]) {
+  uint8_t h[32]; k.ok = false;
+  if (!rmHmac(secret, 32, "signhq/id", h)) return false;
+  for (int i = 0; i < 16; i++) { static const char X[] = "0123456789abcdef"; k.id[2 * i] = X[h[i] >> 4]; k.id[2 * i + 1] = X[h[i] & 15]; }
+  k.id[32] = 0;
+  if (!rmHmac(secret, 32, "signhq/auth", h)) return false;
+  rmB64Enc(h, 32, k.auth);
+  if (!rmHmac(secret, 32, "signhq/enc", k.enc)) return false;
+  k.ok = true; return true;
+}
+static void rmAad(const RmKeys &k, char dir, uint32_t seq, uint8_t aad[37]) {
+  memcpy(aad, k.id, 32); aad[32] = (uint8_t)dir;
+  aad[33] = seq >> 24; aad[34] = seq >> 16; aad[35] = seq >> 8; aad[36] = seq;
+}
+// Opens message m sent in direction dir ('d' app to sign, 'u' sign to app). Returns the plaintext length, or -1. The caller checks that seq is new.
+static int rmOpen(const RmKeys &k, const char *m, size_t ml, char dir, uint32_t &seq, uint8_t *out, size_t cap) {
+  size_t rc = ml * 3 / 4 + 4; uint8_t *raw = (uint8_t *)malloc(rc); if (!raw) return -1;
+  int rl = rmB64Dec(m, ml, raw, rc);
+  int res = -1;
+  if (rl >= 4 + 12 + 16 && (size_t)(rl - 32) <= cap) {
+    seq = ((uint32_t)raw[0] << 24) | ((uint32_t)raw[1] << 16) | ((uint32_t)raw[2] << 8) | raw[3];
+    uint8_t aad[37], tag[16]; rmAad(k, dir, seq, aad); memcpy(tag, raw + rl - 16, 16);
+    if (rmGcm(false, k.enc, raw + 4, aad, 37, raw + 16, rl - 32, out, tag)) res = rl - 32;
+  }
+  free(raw); return res;
+}
+// Seals plaintext p (length n) as direction dir with sequence number seq into out (needs (n + 32) * 4 / 3 + 4 bytes). Returns the length of m, or 0.
+static size_t rmSeal(const RmKeys &k, char dir, uint32_t seq, const uint8_t *p, size_t n, char *out) {
+  uint8_t *raw = (uint8_t *)malloc(n + 32); if (!raw) return 0;
+  raw[0] = seq >> 24; raw[1] = seq >> 16; raw[2] = seq >> 8; raw[3] = seq;
+  rmRandom(raw + 4, 12);
+  uint8_t aad[37]; rmAad(k, dir, seq, aad);
+  size_t r = 0;
+  if (rmGcm(true, k.enc, raw + 4, aad, 37, p, n, raw + 16, raw + 16 + n)) r = rmB64Enc(raw, n + 32, out);
+  free(raw); return r;
+}
+// ==== end of remote crypto ====
+#define RM_URL "https://signhq.app"
+static RmKeys rm = {false, "", "", {0}};
+static int rmLastCode = 0; static unsigned long rmLastOkAt = 0;
+static uint32_t rmLastDown = 0, rmLastUp = 0;                  // newest message numbers accepted from the app / sent to it (saved, so a replay is refused after a restart)
+static long rmSince = 0;                                       // newest command version seen on the server
+static unsigned long rmNextAt = 0, rmSnapAt = 0, rmFastUntil = 0;
+static int rmBackoff = 0;
+static bool rmRestart = false;
+
+static void rmLoad() {
+  Preferences p; p.begin("rmt", true);
+  uint8_t sec[32]; bool have = p.getBytes("sec", sec, 32) == 32;
+  rmLastDown = p.getUInt("ld", 0); rmLastUp = p.getUInt("lu", 0);
+  p.end();
+  if (have && rmDerive(rm, sec)) { rmNextAt = millis() + 8000UL; remoteSnapDue = true; }
+  memset(sec, 0, sizeof sec);
+}
+static bool rmPair(const uint8_t sec[32]) {
+  RmKeys k; if (!rmDerive(k, sec)) return false;
+  Preferences p; p.begin("rmt", false);
+  p.putBytes("sec", sec, 32); p.putUInt("ld", 0); p.putUInt("lu", 0);
+  p.end();
+  rm = k; rmLastDown = 0; rmLastUp = 0; rmSince = 0; rmBackoff = 0; rmLastCode = 0;
+  rmNextAt = millis() + 1500UL; rmSnapAt = 0; rmFastUntil = millis() + 600000UL; remoteSnapDue = true;   // first 10 minutes: look for the mailbox every 15 s
+  return true;
+}
+static void rmUnpair() {
+  Preferences p; p.begin("rmt", false); p.clear(); p.end();
+  memset(&rm, 0, sizeof rm); rmLastCode = 0; remoteSnapDue = false;
+}
+static bool rmKeyOk(const JsonDocument &known, const char *k) { return strcmp(k, "version") != 0 && !known[k].isNull(); }   // only settings the sign itself exports (never ssid, pass, osId, osSec, aero, stk)
+static int rmApplySettings(JsonObjectConst set) {
+  JsonDocument known; { String e = exportSettings(false); if (deserializeJson(known, e)) return 0; }
+  JsonDocument f; int n = 0;
+  for (JsonPairConst kv : set) {
+    const char *k = kv.key().c_str();
+    if (!rmKeyOk(known, k)) continue;
+    JsonVariantConst v = kv.value();
+    if (v.is<JsonObjectConst>() || v.is<JsonArrayConst>() || v.isNull()) continue;
+    f[k] = v; n++;
+  }
+  if (!n) return 0;
+  String body; serializeJson(f, body);
+  bool wifi = false; int got = importSettings(body, &wifi);
+  if (got > 0) { saveCfg(); parseAlias(cfg.alias); applyBrightness(); osToken = ""; osNextPoll = 0; planeKey[0] = 0; idleKey[0] = 0; }
+  dbg("remote: %d settings applied\n", got);
+  return got;
+}
+static void rmHandle(const char *m) {
+  size_t ml = strlen(m); if (ml < 44 || ml > 4096) return;
+  uint8_t *pt = (uint8_t *)malloc(3100); if (!pt) return;
+  uint32_t seq = 0; int n = rmOpen(rm, m, ml, 'd', seq, pt, 3099);
+  if (n < 0 || seq <= rmLastDown) { free(pt); dbg("remote: message refused (%s)\n", n < 0 ? "does not decrypt" : "not new"); return; }
+  pt[n] = 0;
+  JsonDocument d;
+  if (deserializeJson(d, (const char *)pt)) { free(pt); dbg("remote: message refused (not JSON)\n"); return; }
+  free(pt);
+  rmLastDown = seq; { Preferences p; p.begin("rmt", false); p.putUInt("ld", seq); p.end(); }
+  if (d["set"].is<JsonObject>()) rmApplySettings(d["set"].as<JsonObjectConst>());
+  const char *msg = d["msg"] | "";
+  if (*msg) {
+    int sec = d["sec"] | 15; if (sec < 1) sec = 1; if (sec > 120) sec = 120;
+    strlcpy(remoteMsg, msg, sizeof remoteMsg); remoteMsgUntil = (millis() + sec * 1000UL) | 1; remoteMsgDrawn = false;
+  }
+  if (d["snap"] | false) { remoteSnapDue = true; rmSnapAt = 0; }
+  if (d["restart"] | false) rmRestart = true;
+}
+static int rmHttp(bool post, const String &url, const String &body, String &resp, int &nextSec) {
+  WiFiClientSecure c; c.setInsecure();                         // the message itself is encrypted and signed; same TLS setting as the other services
+  HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(8000);
+  if (!http.begin(c, url)) return -1;
+  http.addHeader("Authorization", String("Bearer ") + rm.auth);
+  const char *hk[] = {"X-Next"}; http.collectHeaders(hk, 1);
+  if (post) http.addHeader("Content-Type", "application/json");
+  int code = post ? http.POST(body) : http.GET();
+  if (code > 0) { resp = http.getString(); nextSec = http.header("X-Next").toInt(); }
+  http.end();
+  return code;
+}
+static int rmPoll() {
+  String resp; int nx = 0;
+  int code = rmHttp(false, String(RM_URL "/api/box/down?id=") + rm.id + "&since=" + rmSince, "", resp, nx);
+  rmLastCode = code;
+  if (code == 200 || code == 204) {
+    rmBackoff = 0; rmLastOkAt = millis();
+    if (code == 200) {
+      JsonDocument d;
+      if (!deserializeJson(d, resp)) {
+        long v = d["v"] | 0; if (v > rmSince) rmSince = v;
+        if (!nx) nx = d["next"] | 0;
+        const char *m = d["m"] | ""; if (*m) rmHandle(m);
+      }
+    }
+    if (nx <= 0) nx = 60;
+  } else if (code == 404 || code == 401 || code == 402 || code == 403) {   // no mailbox yet, wrong key, or subscription lapsed: the server sets a slow pace
+    rmBackoff = 0; if (nx <= 0) nx = 300;
+    if (code == 404 && (long)(millis() - rmFastUntil) < 0) nx = 15;       // just paired: the app is about to create the mailbox
+  } else {                                                      // network error or 5xx: 60 s, doubling up to 300 s
+    rmBackoff = rmBackoff ? (rmBackoff * 2 > 300 ? 300 : rmBackoff * 2) : 60; nx = rmBackoff;
+  }
+  if (nx < 5) nx = 5; if (nx > 600) nx = 600;
+  long jit = (long)nx * 100L; rmNextAt = millis() + nx * 1000UL + (unsigned long)((long)(esp_random() % (2 * jit + 1)) - jit);
+  return code;
+}
+static bool rmSnapshot() {
+  time_t now = time(nullptr);
+  JsonDocument ex; if (deserializeJson(ex, exportSettings(false))) return false;
+  ex.remove("version");
+  JsonDocument d;
+  d["fw"] = FW_VERSION; d["t"] = (uint32_t)now; d["rssi"] = WiFi.RSSI(); d["up"] = (uint32_t)(millis() / 1000UL);
+  static const char *const big[] = {"alias", "trkl", "fence", "spt", "sts", "avi", "finc", "fexc", "ntp1", "ntp2"};
+  JsonArray part = d["partial"].to<JsonArray>();
+  for (size_t i = 0; i < sizeof big / sizeof big[0] && measureJson(ex) > 5700; i++) if (!ex[big[i]].isNull()) { ex.remove(big[i]); part.add(big[i]); }   // keep the whole message under the relay's 8192-character limit
+  if (part.size() == 0) d.remove("partial");
+  d["set"] = ex;
+  String pt; serializeJson(d, pt);
+  uint32_t seq = (uint32_t)now; if (seq <= rmLastUp) seq = rmLastUp + 1;
+  char *m = (char *)malloc((pt.length() + 32) * 4 / 3 + 8); if (!m) return false;
+  size_t ml = rmSeal(rm, 'u', seq, (const uint8_t *)pt.c_str(), pt.length(), m);
+  bool ok = false;
+  if (ml && ml <= 8192) {
+    String body = String("{\"id\":\"") + rm.id + "\",\"m\":\"" + m + "\"}", resp; int nx = 0;
+    int code = rmHttp(true, String(RM_URL "/api/box/up"), body, resp, nx);
+    rmLastCode = code;
+    if (code == 200) { ok = true; rmLastUp = seq; Preferences p; p.begin("rmt", false); p.putUInt("lu", seq); p.end(); remoteSnapDue = false; }
+    dbg("remote: settings snapshot sent (%d, %u characters)\n", code, (unsigned)ml);
+  }
+  free(m); rmSnapAt = millis() | 1;
+  return ok;
+}
+void remoteTick() {
+  if (!rm.ok) return;
+  if (WiFi.status() != WL_CONNECTED || time(nullptr) < 1700000000) return;
+  unsigned long now = millis();
+  if ((long)(now - rmNextAt) < 0) return;
+  if (ESP.getMaxAllocHeap() < 45000) { rmNextAt = now + 30000UL; return; }      // not enough memory for a secure connection right now
+  int code = rmPoll();
+  if (rmRestart) { delay(500); ESP.restart(); }
+  if (remoteSnapDue && (code == 200 || code == 204) && (rmSnapAt == 0 || millis() - rmSnapAt > 60000UL)) rmSnapshot();
+}
+void setupRemoteWeb() {
+  server.on("/remote/pair", HTTP_POST, []() {                   // the app sends {"secret":"<64 hex characters>"} over the home network
+    if (!checkAuth()) return server.requestAuthentication();
+    JsonDocument d;
+    if (deserializeJson(d, server.arg("plain"))) { server.send(400, "text/plain", "Send JSON like {\"secret\":\"64 hex characters\"}."); return; }
+    const char *hx = d["secret"] | ""; uint8_t sec[32]; bool ok = strlen(hx) == 64;
+    for (int i = 0; ok && i < 32; i++) { int a = hx[2 * i], b = hx[2 * i + 1]; auto v = [](int c) { return c >= '0' && c <= '9' ? c - '0' : (c >= 'a' && c <= 'f' ? c - 'a' + 10 : (c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1)); }; int x = v(a), y = v(b); if (x < 0 || y < 0) ok = false; else sec[i] = (uint8_t)(x * 16 + y); }
+    if (!ok || !rmPair(sec)) { server.send(400, "text/plain", "The secret must be 64 hex characters."); return; }
+    dbg("remote: paired with the SignHQ app\n");
+    server.send(200, "application/json", String("{\"id\":\"") + rm.id + "\"}");
+  });
+  server.on("/remote/unpair", HTTP_POST, []() {
+    if (!checkAuth()) return server.requestAuthentication();
+    rmUnpair(); dbg("remote: turned off\n");
+    server.send(200, "application/json", "{\"paired\":false}");
+  });
+  server.on("/remote/status", HTTP_GET, []() {
+    if (!checkAuth()) return server.requestAuthentication();
+    String s = String("{\"paired\":") + (rm.ok ? "true" : "false");
+    if (rm.ok) s += String(",\"id\":\"") + rm.id + "\",\"lastCode\":" + rmLastCode + ",\"lastOkSecondsAgo\":" + (rmLastOkAt ? (long)((millis() - rmLastOkAt) / 1000UL) : -1L) + ",\"pendingSnapshot\":" + (remoteSnapDue ? "true" : "false");
+    server.send(200, "application/json", s + "}");
+  });
+}
 void setupWeb() {
+  setupRemoteWeb();
   server.on("/settings/export", HTTP_GET, []() {
     if (!checkAuth()) return server.requestAuthentication();
     String fn = "flyoverwall-settings";
@@ -7106,7 +7396,7 @@ void setup() {
   Serial.begin(115200);
   delay(300);
   dbg("flyoverwall.com  FlyoverWall screens " FW_VERSION "  (c) 2026 Shane Curd, shaneonthemoon.com  GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall\n");
-  loadCfg(); spParseTeams(); spParseSyms(); avParseIds();
+  loadCfg(); spParseTeams(); spParseSyms(); avParseIds(); rmLoad();
   dataLoad();
   missLoad();
   flyLoad();
@@ -7199,6 +7489,7 @@ void loop() {
     if (signPlanes()) serviceFlights();        // modes 1 and 3 never look for flights overhead
     else { planeCount = 0; if (signTracks()) serviceTracks(); }
     if (cfg.signMode == 0) { wxTick(); spTick(); avTick(); } else if (cfg.signMode != 3) infoTick();
+    remoteTick();
   }
   if (millis() - lastDraw > 250) {
     lastDraw = millis();
