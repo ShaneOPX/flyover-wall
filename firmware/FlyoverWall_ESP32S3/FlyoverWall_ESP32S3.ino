@@ -16,6 +16,7 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261223f-S3) ONE-PANEL SETUP: until the setup wizard (or the panel test page) has confirmed your panel count and adapter version, the display drives a single 64 pixel panel, so the first panel in the chain always shows a readable setup screen whether your sign has 1, 2, 3 or more panels. The setup screen has a compact layout for it. Saving the hardware step restarts the display with your real panel count.
 // (20261223e-S3) WI-FI PICKER: the setup wizard and Settings now show a list of the Wi-Fi networks the display can see (strongest first, with signal strength), plus Scan again and Other (type the name) for hidden networks, instead of a box you had to type in.
 // (20261223e-S3) SETUP SCREEN WORDS: step 2 on the panels now says Web or app, so the web address (or the SignHQ app) is clearly the way in.
 // (20261223e-S3) COLOR BARS TEST: the panel test page (/hwtest) has a new button, Show color bars. For 45 seconds the whole sign shows eight bars (red, green, blue, yellow, cyan, magenta, white, gray) on the upper half and again on the lower half, so a missing or weak color wire shows up at once.
@@ -1711,7 +1712,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223e-S3"
+#define FW_VERSION  "20261223f-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -5539,7 +5540,8 @@ void applyBrightness() {                                   // day brightness, or
   if (b != curBri) { dma->setBrightness8(b); curBri = b; }
 }
 
-unsigned long hwTestUntil = 0; bool hwTestDrawn = false; bool hwTestBars = false;   // /hwtest: numbered test pattern on the panels
+unsigned long hwTestUntil = 0; bool hwTestDrawn = false; bool hwTestBars = false;
+bool setupHw = false;                                       // hardware not confirmed yet: the display drives one 64 pixel panel (see setup())   // /hwtest: numbered test pattern on the panels
 #ifdef FW_BIGSIGNS
 void drawHwTestRaw() {                                       // big signs: the chain as wired, panel 1 first. Each panel shows its own up arrow, so a panel mounted upside down shows it pointing down
   static const uint8_t col[6][3] = {{255, 60, 60}, {60, 255, 60}, {70, 120, 255}, {255, 220, 0}, {0, 220, 255}, {255, 80, 255}};
@@ -5603,6 +5605,24 @@ void drawSetupScreen() {                                   // plain instructions
   if (key == setupShown) return;
   setupShown = key;
   dma->clearScreen(); dma->setFont(NULL); dma->setTextSize(1);
+  if (dma->width() < 100) {                                // one panel (setup mode): short lines, 10 letters or fewer
+    auto L = [&](int y, uint16_t c, const char *t) { dma->setTextColor(c); dma->setCursor(0, y); dma->print(t); };
+    if (join) {
+      L(0, C(255, 220, 0), known ? "NO WI-FI" : "SETUP");
+      L(8, C(255, 255, 255), "Join Wi-Fi");
+      L(16, C(0, 220, 255), "Flyover"); L(24, C(0, 220, 255), "Wall-Setup");
+      L(32, C(170, 170, 170), "Pass:"); L(40, C(170, 170, 170), cfg.webPass == DEF_WEB_PASS ? "password" : "yours");
+      L(48, C(255, 255, 255), "Web or app");
+      L(56, C(0, 255, 120), "192.168.4.1");
+      if (flipActive) drawMicro(38, 34, cfg.shield == 2 ? "MAP V2" : "MAP V1", C(170, 170, 170));
+    } else {
+      L(0, C(255, 220, 0), "WI-FI OK"); L(8, C(255, 255, 255), "Web or app"); L(16, C(255, 255, 255), "open:");
+      if (ip.length() <= 10) L(26, C(0, 255, 120), ip.c_str()); else drawMicro(0, 27, ip.c_str(), C(0, 255, 120));
+      L(38, C(255, 255, 255), "or use:");
+      drawMicro(0, 48, "FLYOVERWALL", C(0, 220, 255)); drawMicro(0, 55, ".LOCAL", C(0, 220, 255));
+    }
+    return;
+  }
   dma->setTextColor(C(255, 220, 0)); dma->setCursor(2, 1);
   if (join) {
     dma->print(known ? "CAN'T REACH WI-FI" : "FLYOVER WALL SETUP");
@@ -5727,7 +5747,7 @@ static const uint8_t SPL_ICON48[48 * 48] PROGMEM = {
   0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
   0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
 static bool splashDrawn = false;
-static inline bool splashOn() { return !hwTestUntil && millis() < SPLASH_MS; }
+static inline bool splashOn() { return !hwTestUntil && !setupHw && millis() < SPLASH_MS; }
 static int microW(const char *t) { int w = -1; for (; *t; t++) w += (*t == '.') ? 2 : 4; return w; }
 static void splText(const GFXfont *f, const char *t, int x0, int area, int base, uint16_t col) {   // text centered in the area, baseline at base
   int16_t bx, by; uint16_t bw, bh;
@@ -6977,7 +6997,7 @@ String obPage(int s, const String &err) {
     }
     h += String("<label>SeenGreat adapter board version<select name='shd'><option value='1'") + (cfg.shield == 1 ? " selected" : "") + ">V1.x (rev 1.x)</option><option value='2'" + (cfg.shield == 2 ? " selected" : "") + ">V2.x (rev 2.x)</option></select></label>"
          "<label>Number of 64x64 panels<select name='pnl'>" + panelOpts(cfg.panels) + "</select></label>" + depthSelectHtml() + tileSelectHtml() +
-         "<p><small>The board version is printed on your adapter. If the panels stay dark after this, come back and try the other version. If either choice changes, the display restarts and setup continues at the next step.</small></p>";
+         "<p><small>Until you save this step the display uses one panel, so only the first panel (the one wired to the board) lights up. The board version is printed on your adapter. If the panels stay dark after this, come back and try the other version. If either choice changes, the display restarts and setup continues at the next step.</small></p>";
   } else if (s == 2) {
     bool def = cfg.webPass == DEF_WEB_PASS;
     h += F("<h3>Welcome. First, a password.</h3><p>This protects your display's web pages and software updates.</p>");
@@ -7587,7 +7607,7 @@ void setupWeb() {
     if (st == 1) {
       int ns = server.arg("shd").toInt() == 2 ? 2 : 1, np2 = panelsFromArg(server.arg("pnl").toInt()); if (server.hasArg("tlo")) cfg.tile = server.arg("tlo").toInt() == 1 ? 1 : 0;
       int nd = server.arg("cdp").toInt(); if (nd < 1 || nd > 8) nd = cfg.depth;
-      bool ch = ns != cfg.shield || np2 != cfg.panels || nd != cfg.depth; cfg.depth = nd;
+      bool ch = setupHw || ns != cfg.shield || np2 != cfg.panels || nd != cfg.depth; cfg.depth = nd;
       flipActive = false; cfg.shield = ns; cfg.panels = np2; cfg.hwDone = true; saveCfg();
       if (ch) { server.send(200, "text/html", "<html><body style='font-family:sans-serif;max-width:560px;margin:1em auto'><h3>Saved. Restarting the display with the new hardware settings...</h3><p>Wait about 20 seconds, then <a href='/setup?s=2'>continue setup</a>.</p></body></html>"); delay(800); ESP.restart(); return; }
     } else if (st == 2) {
@@ -7797,8 +7817,8 @@ void setupWeb() {
   server.on("/hwtest/run", HTTP_POST, []() {
     if (!checkAuth()) return server.requestAuthentication();
     int np = panelsFromArg(server.arg("pnl").toInt()), ns = server.arg("shd").toInt() == 2 ? 2 : 1;
-    if (np != cfg.panels || ns != cfg.shield) {
-      flipActive = false; cfg.panels = np; cfg.shield = ns; saveCfg();
+    if (setupHw || np != cfg.panels || ns != cfg.shield) {
+      flipActive = false; cfg.panels = np; cfg.shield = ns; cfg.hwDone = true; saveCfg();
       Preferences q; q.begin("fw", false); q.putBool("hwt", true); q.end();               // show the pattern after the restart
       server.send(200, "text/html", "<html><body style='font-family:sans-serif'><h3>Saved. Restarting the display...</h3><p>The test pattern shows for 45 seconds after it starts. Reconnect in about 20 seconds: <a href='/hwtest'>test page</a></p></body></html>");
       delay(800); ESP.restart(); return;
@@ -8045,6 +8065,7 @@ void setup() {
   delay(300);
   dbg("flyoverwall.com  FlyoverWall screens " FW_VERSION "  (c) 2026 Shane Curd, shaneonthemoon.com  GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall\n");
   loadCfg(); spParseTeams(); spParseSyms(); avParseIds(); rmLoad();
+  setupHw = !cfg.hwDone && !cfg.obDone;                    // a new or erased board: one panel until the owner confirms the hardware
   dataLoad();
   missLoad();
   flyLoad();
@@ -8067,7 +8088,9 @@ void setup() {
   }
   dbg("logo storage %s\n", logoReady ? "ok" : "FAILED");
 
-  HUB75_I2S_CFG mxconfig(PANEL_RES_X, PANEL_RES_Y, cfg.panels);
+  const int chainN = setupHw ? 1 : cfg.panels;
+  if (setupHw) dbg("Hardware not confirmed yet: driving one panel\n");
+  HUB75_I2S_CFG mxconfig(PANEL_RES_X, PANEL_RES_Y, chainN);
   const PinSet &pn = cfg.shield == 2 ? PINS_V2 : PINS_V1;
   dbg("Shield pin map: V%d.x (ESP32-S3)\n", cfg.shield);
   if (cfg.shield == 1 && ESP.getPsramSize()) dbg("WARNING: PSRAM is on and the V1.x map uses GPIO 35-37. Set PSRAM to Disabled in the Tools menu, or use an R2 module.\n");
@@ -8086,7 +8109,7 @@ void setup() {
     Serial.println("ERROR: display begin() failed");
     while (true) delay(1000);
   }
-  dma = new FWView(hw75, cfg.panels == 6 ? 192 : 64 * cfg.panels, cfg.panels == 6 ? 128 : 64);
+  dma = new FWView(hw75, chainN == 6 ? 192 : 64 * chainN, chainN == 6 ? 128 : 64);
 #else
   dma = new MatrixPanel_I2S_DMA(mxconfig);
   if (!dma->begin()) {
