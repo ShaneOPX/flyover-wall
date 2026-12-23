@@ -13,6 +13,7 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
+// (20261223g) PANEL SIGNAL TIMING: the panel test page (/hwtest) has two advanced options, Clock speed (8, 10, 16 or 20 MHz) and Flip clock phase, saved on the board and applied at start-up. They can fix a color that comes out wrong on part of the sign when one data wire arrives late. Factory values: 10 MHz, phase not flipped. After saving, the display restarts and shows the color bars.
 // (20261223f) ONE-PANEL SETUP: until the setup wizard (or the panel test page) has confirmed your panel count and adapter version, the display drives a single 64 pixel panel, so the first panel in the chain always shows a readable setup screen whether your sign has 1, 2, 3 or more panels. The setup screen has a compact layout for it. Saving the hardware step restarts the display with your real panel count.
 // (20261223e) WI-FI PICKER: the setup wizard and Settings now show a list of the Wi-Fi networks the display can see (strongest first, with signal strength), plus Scan again and Other (type the name) for hidden networks, instead of a box you had to type in.
 // (20261223e) SETUP SCREEN WORDS: step 2 on the panels now says Web or app, so the web address (or the SignHQ app) is clearly the way in.
@@ -1706,7 +1707,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223f"
+#define FW_VERSION  "20261223g"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -5115,7 +5116,19 @@ void applyBrightness() {                                   // day brightness, or
 }
 
 unsigned long hwTestUntil = 0; bool hwTestDrawn = false; bool hwTestBars = false;
-bool setupHw = false;                                       // hardware not confirmed yet: the display drives one 64 pixel panel (see setup())   // /hwtest: numbered test pattern on the panels
+bool setupHw = false;                                       // hardware not confirmed yet: the display drives one 64 pixel panel (see setup())
+int hubClkMHz() { Preferences q; q.begin("fw", true); int v = q.getInt("hclk", 10); q.end(); return (v == 8 || v == 16 || v == 20) ? v : 10; }   // panel clock speed, saved from /hwtest
+bool hubPhase() { Preferences q; q.begin("fw", true); bool v = q.getBool("hcph", false); q.end(); return v; }                                         // flip the panel clock phase
+String timingFormHtml() {
+  int mhz = hubClkMHz(); String h = "<form method='POST' action='/hwtest/timing' style='margin-top:1em;border-top:1px solid #ccc;padding-top:.6em'><h3>Signal timing (advanced)</h3>"
+    "<p><small>Only try this if some colors come out wrong on part of the sign (for example the lower half) while the rest is fine. Factory values are 10 MHz and phase not flipped. The display restarts, then shows the color bars.</small></p>"
+    "<label>Clock speed<select name='clk'>";
+  const int v[4] = {8, 10, 16, 20};
+  for (int i = 0; i < 4; i++) h += String("<option value='") + v[i] + "'" + (v[i] == mhz ? " selected" : "") + ">" + v[i] + " MHz" + (v[i] == 10 ? " (factory)" : "") + "</option>";
+  h += String("</select></label><label><input type='checkbox' name='cph' value='1'") + (hubPhase() ? " checked" : "") + "> Flip clock phase</label>"
+       "<button type='submit'>Save, restart and show the color bars</button></form>";
+  return h;
+}   // /hwtest: numbered test pattern on the panels
 #ifdef FW_BIGSIGNS
 void drawHwTestRaw() {                                       // big signs: the chain as wired, panel 1 first. Each panel shows its own up arrow, so a panel mounted upside down shows it pointing down
   static const uint8_t col[6][3] = {{255, 60, 60}, {60, 255, 60}, {70, 120, 255}, {255, 220, 0}, {0, 220, 255}, {255, 80, 255}};
@@ -7323,7 +7336,7 @@ void setupWeb() {
          "<label>SeenGreat adapter board version<select name='shd'><option value='1'" + (cfg.shield == 1 ? " selected" : "") + ">V1.x (rev 1.x)</option><option value='2'" + (cfg.shield == 2 ? " selected" : "") + ">V2.x (rev 2.x)</option></select></label>"
          "<button type='submit'>Save and show the test pattern</button></form>"
          "<form method='POST' action='/hwtest/bars' style='margin-top:.6em'><button type='submit'>Show color bars (checks the red, green and blue wires)</button></form>"
-         "<form method='POST' action='/hwtest/stop' style='margin-top:.6em'><button type='submit'>Stop the test now</button></form>"
+         + timingFormHtml() + "<form method='POST' action='/hwtest/stop' style='margin-top:.6em'><button type='submit'>Stop the test now</button></form>"
          "<p><small>If you change the panel count or board version, the display restarts first (about 20 seconds), then shows the pattern.</small></p>"
          "<p><a href='/settings'>Settings</a> &middot; <a href='/setup'>Setup wizard</a></p>" FW_FOOT "</body></html>";
     sendNavPage(h.c_str());
@@ -7353,6 +7366,13 @@ void setupWeb() {
     }
     WiFi.scanDelete();
     String out; serializeJson(d, out); server.send(200, "application/json", out);
+  });
+  server.on("/hwtest/timing", HTTP_POST, []() {             // panel clock speed and phase, then restart and show the color bars
+    if (!checkAuth()) return server.requestAuthentication();
+    int mhz = server.arg("clk").toInt(); if (!(mhz == 8 || mhz == 10 || mhz == 16 || mhz == 20)) mhz = 10;
+    { Preferences q; q.begin("fw", false); q.putInt("hclk", mhz); q.putBool("hcph", server.hasArg("cph")); q.putBool("hwb", true); q.end(); }
+    server.send(200, "text/html", "<html><body style='font-family:sans-serif;max-width:560px;margin:1em auto'><h3>Saved. Restarting the display...</h3><p>The color bars show for 45 seconds after it starts. Reconnect in about 20 seconds: <a href='/hwtest'>test page</a></p></body></html>");
+    delay(800); ESP.restart();
   });
   server.on("/hwtest/bars", HTTP_POST, []() {               // color bars: shows a missing or weak red, green or blue wire
     if (!checkAuth()) return server.requestAuthentication();
@@ -7612,7 +7632,9 @@ void setup() {
   mxconfig.gpio.a  = pn.a;   mxconfig.gpio.b  = pn.b;   mxconfig.gpio.c  = pn.c;
   mxconfig.gpio.d  = pn.d;   mxconfig.gpio.e  = pn.e;
   mxconfig.gpio.lat = pn.lat; mxconfig.gpio.oe = pn.oe; mxconfig.gpio.clk = pn.clk;
-  mxconfig.clkphase = false;
+  mxconfig.clkphase = hubPhase();
+  { int mhz = hubClkMHz(); mxconfig.i2sspeed = mhz == 8 ? HUB75_I2S_CFG::HZ_8M : mhz == 16 ? HUB75_I2S_CFG::HZ_16M : mhz == 20 ? HUB75_I2S_CFG::HZ_20M : HUB75_I2S_CFG::HZ_10M; mxconfig.latch_blanking = mhz > 10 ? 8 : 4;
+    if (mhz != 10 || mxconfig.clkphase) dbg("Panel signal timing: %d MHz, clock phase %s\n", mhz, mxconfig.clkphase ? "flipped" : "normal"); }
   mxconfig.driver   = HUB75_I2S_CFG::SHIFTREG;
   mxconfig.setPixelColorDepthBits(cfg.depth < 2 ? 2 : cfg.depth);   // the display library's minimum is 2 bits; "1" also snaps text and shapes to 8 colors (see C())
 
@@ -7630,7 +7652,8 @@ void setup() {
     while (true) delay(1000);
   }
 #endif
-  { Preferences q; q.begin("fw", false); if (q.getBool("hwt", false)) { q.putBool("hwt", false); hwTestUntil = millis() + 45000UL; hwTestDrawn = false; } q.end(); }   // restarted from /hwtest
+  { Preferences q; q.begin("fw", false); if (q.getBool("hwt", false)) { q.putBool("hwt", false); hwTestUntil = millis() + 45000UL; hwTestDrawn = false; }
+    if (q.getBool("hwb", false)) { q.putBool("hwb", false); hwTestBars = true; hwTestUntil = millis() + 45000UL; hwTestDrawn = false; } q.end(); }   // restarted from /hwtest
   lsInit();
   applyBrightness();
   dma->clearScreen();
