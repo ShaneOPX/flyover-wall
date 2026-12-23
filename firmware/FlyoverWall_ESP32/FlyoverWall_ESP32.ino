@@ -13,7 +13,7 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
-// (20261222h) REMOTE ACCESS (OPTIONAL): the SignHQ iPhone app can now change settings and show messages when you are away from home Wi-Fi, through signhq.app. Off until the app pairs with the sign over your home network (POST /remote/pair; /remote/unpair turns it off, /remote/status shows it). The sign asks signhq.app for a command every 5 to 300 seconds (the server sets the pace) and posts its settings there when they change. Everything is end-to-end encrypted (AES-256-GCM) with a secret only the phone and sign know; the Wi-Fi name and password, account keys, the web password, firmware and logos are never sent or accepted.
+// (20261223a) REMOTE ACCESS (OPTIONAL): the SignHQ iPhone app can now change settings and show messages when you are away from home Wi-Fi, through signhq.app. Off until the app pairs with the sign over your home network (POST /remote/pair; /remote/unpair turns it off, /remote/status shows it). The sign asks signhq.app for a command every 5 to 300 seconds (the server sets the pace) and posts its settings there when they change. Everything is end-to-end encrypted (AES-256-GCM) with a secret only the phone and sign know; the Wi-Fi name and password, account keys, the web password, firmware and logos are never sent or accepted.
 // (20261222g) No change in this ESP32 build apart from the version number: the new optional Bitcoin miner is ESP32-S3 only.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
@@ -1699,7 +1699,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261222h"
+#define FW_VERSION  "20261223a"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -1810,7 +1810,7 @@ struct Cfg {
   bool trkAlso;   // tracked flights also show in the other sign modes
   int avEvery, avModes; String avIds;   // aviation weather screens: timer (minutes, 0 = off), which screens (1 METAR, 2 TAF, 4 runways, 8 sun), airports "KMCI;KOJC"
   int spEvery, stEvery, spLive, spDwell; bool spOver; String spTeams, stSyms, stKey;   // sports and stock screens: timers (minutes, 0 = off), live-game mode (0 off, 1 every 5 min, 2 screensaver only), seconds per screen, show over planes, teams "league:ABBR;...", symbols, Twelve Data key
-  bool showCity, showProg;                 // city names under the airport codes (off by default); dotted journey line that turns green with progress (on by default)
+  bool showCity, showProg, cityPlain;                 // city names under the airport codes (off by default); dotted journey line that turns green with progress (on by default)
   String trkList;                          // tracked flights: "IDENT|YYYY-MM-DD|HH:MM|FROM|TO;..."
   int trkWinH, trkLiveMin;                 // show a tracked flight this many hours before departure (0 = same day); live position every N minutes
   String inc, exc;                         // include / exclude lists (see /filters). Exclude wins; an empty include list means everything
@@ -2017,7 +2017,7 @@ void loadCfg() {
   cfg.fence = p.getString("fence", ""); parseFence(cfg.fence);
   cfg.minAlt = p.getInt("mina", 0); cfg.maxAlt = p.getInt("maxa", 0); cfg.minMph = p.getInt("minm", 0); cfg.maxMph = p.getInt("maxm", 0);
   cfg.catMask = p.getInt("cat", 63); cfg.units = p.getInt("unt", 0); cfg.showVr = p.getBool("svr", false);
-  cfg.wxOn = p.getBool("wxo", true); cfg.showCity = p.getBool("scy", false); cfg.showProg = p.getBool("spg", true);
+  cfg.wxOn = p.getBool("wxo", true); cfg.showCity = p.getBool("scy", false); cfg.showProg = p.getBool("spg", true); cfg.cityPlain = p.getBool("cpl", false);
   cfg.spEvery = p.getInt("spe", 0); cfg.stEvery = p.getInt("ste", 0); cfg.spLive = p.getInt("spl", 0); cfg.spDwell = p.getInt("spd", 10); cfg.spOver = p.getBool("spo", true);
   cfg.spTeams = p.getString("spt", ""); cfg.stSyms = p.getString("sts", "SPY;QQQ;DIA"); cfg.stKey = p.getString("stk", "");
   cfg.infoSrc = p.getInt("isr", 7) & 7; cfg.signMode = p.getInt("smd", 0); if (cfg.signMode < 0 || cfg.signMode > 3) cfg.signMode = 0;
@@ -2073,7 +2073,7 @@ void saveCfg() {
   if (cfg.trkList != trkApplied) { trkApplied = cfg.trkList; parseTracks(); }
   Preferences p; p.begin("fw", false);
   p.putString("fence", cfg.fence); p.putInt("mina", cfg.minAlt); p.putInt("maxa", cfg.maxAlt); p.putInt("minm", cfg.minMph); p.putInt("maxm", cfg.maxMph);
-  p.putInt("cat", cfg.catMask); p.putInt("unt", cfg.units); p.putBool("svr", cfg.showVr); p.putBool("wxo", cfg.wxOn); p.putBool("scy", cfg.showCity); p.putBool("spg", cfg.showProg);
+  p.putInt("cat", cfg.catMask); p.putInt("unt", cfg.units); p.putBool("svr", cfg.showVr); p.putBool("wxo", cfg.wxOn); p.putBool("scy", cfg.showCity); p.putBool("spg", cfg.showProg); p.putBool("cpl", cfg.cityPlain);
   p.putString("trkl", cfg.trkList); p.putInt("trkw", cfg.trkWinH); p.putInt("trkv", cfg.trkLiveMin);
   p.putInt("spe", cfg.spEvery); p.putInt("ste", cfg.stEvery); p.putInt("spl", cfg.spLive); p.putInt("spd", cfg.spDwell); p.putBool("spo", cfg.spOver);
   p.putString("spt", cfg.spTeams); p.putString("sts", cfg.stSyms); p.putString("stk", cfg.stKey);
@@ -3035,6 +3035,21 @@ static void wxSun(int x, int y, int r, int ray, uint16_t col) {
   static const int8_t DX[8] = {1, 1, 0, -1, -1, -1, 0, 1}, DY[8] = {0, 1, 1, 1, 0, -1, -1, -1};
   for (int i = 0; i < 8; i++) { int a = r + 2, b = r + 1 + ray; if (i & 1) { a = (a * 7) / 10; b = (b * 7) / 10; } dma->drawLine(x + DX[i] * a, y + DY[i] * a, x + DX[i] * b, y + DY[i] * b, col); }
 }
+static void wxMini(int x, int y, int kind) {              // 10 x 10 picture for the 2 panel sign
+  uint16_t sun = C(255, 200, 0), cl = C(170, 180, 195), rain = C(60, 140, 255), snow = C(240, 240, 255);
+  if (kind == 0) {
+    dma->fillCircle(x + 5, y + 5, 2, sun);
+    static const int8_t R[8][2] = {{5, 1}, {9, 5}, {5, 9}, {1, 5}, {2, 2}, {8, 2}, {8, 8}, {2, 8}};
+    for (int i = 0; i < 8; i++) dma->drawPixel(x + R[i][0], y + R[i][1], sun);
+    return;
+  }
+  int cx = x, cy = y;
+  if (kind == 1) { dma->fillCircle(x + 3, y + 3, 2, sun); cx = x + 1; cy = y + 2; }
+  dma->fillCircle(cx + 3, cy + 5, 2, cl); dma->fillCircle(cx + 6, cy + 4, 3, cl); dma->fillCircle(cx + 8, cy + 6, 1, cl); dma->fillRect(cx + 3, cy + 5, 6, 3, cl);
+  if (kind == 3) { for (int i = 0; i < 3; i++) dma->drawLine(x + 3 + i * 2, y + 8, x + 2 + i * 2, y + 9, rain); }
+  else if (kind == 4) { for (int i = 0; i < 3; i++) dma->drawPixel(x + 3 + i * 2, y + 8 + (i & 1), snow); }
+  else if (kind == 5) { uint16_t b = C(255, 220, 0); dma->drawPixel(x + 6, y + 7, b); dma->drawPixel(x + 5, y + 8, b); dma->drawPixel(x + 6, y + 8, b); dma->drawPixel(x + 5, y + 9, b); }
+}
 void drawWxIcon(int x, int y, int kind) {                  // 16 x 16 picture
   uint16_t sun = C(255, 200, 0), cl = C(170, 180, 195), rain = C(60, 140, 255), snow = C(240, 240, 255);
   if (kind == 0) wxSun(x + 8, y + 8, 3, 2, sun);
@@ -3100,8 +3115,17 @@ static void spParseSyms() {                                // cfg.stSyms = "SPY;
   }
   cfg.stSyms = ""; for (int i = 0; i < spSymN; i++) { if (i) cfg.stSyms += ";"; cfg.stSyms += spSym[i]; }
 }
+static int fwInts(const char *s, int *o, int n) {          // reads up to n whole numbers from a date or time text, any non-digit between them (replaces sscanf, which costs about 16 KB)
+  int c = 0;
+  while (s && *s && c < n) {
+    if (*s < '0' || *s > '9') { s++; continue; }
+    int v = 0; while (*s >= '0' && *s <= '9') { v = v * 10 + (*s - '0'); s++; }
+    o[c++] = v;
+  }
+  return c;
+}
 static time_t spIso(const char *s) {                       // "2026-12-16T01:00Z" (UTC) -> seconds since 1970
-  int y, mo, d, h = 0, mi = 0; if (!s || sscanf(s, "%d-%d-%dT%d:%d", &y, &mo, &d, &h, &mi) < 3) return 0;
+  int v[5] = {0, 0, 0, 0, 0}; if (!s || fwInts(s, v, 5) < 3) return 0; int y = v[0], mo = v[1], d = v[2], h = v[3], mi = v[4];
   y -= mo <= 2; long era = (y >= 0 ? y : y - 399) / 400; long yoe = y - era * 400;
   long doy = (153L * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1; long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
   return (time_t)((era * 146097L + doe - 719468L) * 86400L + h * 3600L + mi * 60L);
@@ -3998,6 +4022,7 @@ void drawIdleClock() {
   const int radarW = (cfg.showRadar && !(cp2 && wxWant)) ? 22 : 0;   // 2 panels: the radar gives way to the weather
   static const GFXfont *const TFONTS[] = {nullptr, &FWSansBold12, &FWSans12, &FWSansBold9, &FWMonoBold12, &FWSerifBold12};
   int tf = cfg.timeFont; if (tf < 0 || tf > 5) tf = DEF_TIME_FONT;
+  if (cp2 && (tf == 1 || tf == 2 || tf == 4 || tf == 5)) tf = 3;   // 2 panels: the 12 point fonts are too big, use the 9 point one
   const char *worst = cfg.clk24 ? "00:00" : "00:00 MM";     // widest the time can get, so the block never changes size
   int tw = 12 * (int)strlen(worst), th = 16, tbase = 0;      // width, digit height, baseline offset (blocky font: size 2 = 12 x 16 per character)
   for (int pass = 0; pass < 3 && tf != 0; pass++) {
@@ -4012,10 +4037,12 @@ void drawIdleClock() {
   if (th < 8 || th > 26) { th = 16; tbase = 0; tf = 0; tw = 12 * (int)strlen(worst); }   // a size that cannot be right: use the blocky font
   const int sh = th - 16;                                    // the lines under the time move with its height
   const int W0 = ((cfg.idleFly ? 108 : 96) > tw ? (cfg.idleFly ? 108 : 96) : tw) + radarW;
-  const int WXW = cp2 ? 28 : 44;                             // weather column: 16 px icon; 3 panels: chance beside it, high and low under it; 2 panels: all stacked
-  const bool wxCol = wxWant && W0 + WXW + 2 * cfg.border + 2 <= dma->width();
-  const bool wxLine = wxWant && !wxCol;                      // no room beside the clock: one text line replaces Scanning
-  const int W = W0 + (wxCol ? WXW : 0), H = 43 + (cfg.idleFly ? 9 : 0) + sh;   // size of the moving block
+  const int WXW = 44;                                        // weather column (3 or more panels): 16 px icon, chance beside it, high and low under it
+  const bool wxCol = wxWant && !cp2 && W0 + WXW + 2 * cfg.border + 2 <= dma->width();
+  const int H0 = 43 + (cfg.idleFly ? 9 : 0) + sh;
+  const bool wxRow = wxWant && cp2 && H0 + 11 <= dma->height() - 2 * cfg.border;   // 2 panels: the weather gets its own row under the date
+  const int wy = wxRow ? 11 : 0;
+  const int W = W0 + (wxCol ? WXW : 0), H = H0 + wy;   // size of the moving block
   int bx, by;
   if (cfg.hopSec > 0) {                                    // jump mode: stay put, hop every hopSec seconds
     unsigned long step = millis() / (cfg.hopSec * 1000UL);
@@ -4029,7 +4056,7 @@ void drawIdleClock() {
   String ipStr = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("no wifi");
   char key[128];
   snprintf(key, sizeof key, "%d,%d,%d,%d,%s,%s,%lu,%d,%d,%d,%d", bx, by, haveTime ? t.tm_hour : -1, haveTime ? t.tm_min : -1,
-           lastStatus.c_str(), ipStr.c_str(), radarW ? millis() / 250 : (unsigned long)(cfg.idleFly ? flyToday : 0), (wxCol || wxLine) ? wxCode * 2 + (wxLine ? 1 : 0) : -1, wxHi * 7 + wxLo, wxPop, cfg.units);
+           lastStatus.c_str(), ipStr.c_str(), radarW ? millis() / 250 : (unsigned long)(cfg.idleFly ? flyToday : 0), (wxCol || wxRow) ? wxCode * 2 : -1, wxHi * 7 + wxLo, wxPop, cfg.units);
   if (strcmp(key, idleKey) == 0) return;                   // nothing changed: leave the panel alone
   static int idleW = 0, idleH = 0;
   if (idlePx >= 0) dma->fillRect(idlePx, idlePy, (idleW > W ? idleW : W) + 1, (idleH > H ? idleH : H) + 1, 0);   // erase only the old block
@@ -4065,37 +4092,37 @@ void drawIdleClock() {
     strftime(buf, sizeof buf, DF[(cfg.dateFmt >= 0 && cfg.dateFmt < 5) ? cfg.dateFmt : 0], &t); dma->print(buf);
   }
 
-  dma->setFont(&FWTiny); dma->setCursor(tx, by + 32 + sh);                // small font: the cursor is the baseline (bottom of capital letters)
+  dma->setFont(&FWTiny); dma->setCursor(tx, by + 32 + sh + wy);                // small font: the cursor is the baseline (bottom of capital letters)
   if (lastStatus != "ok" && lastStatus != "starting") {
     char sb[24]; strlcpy(sb, lastStatus.c_str(), sizeof sb);
     int maxCh = (W - radarW) / 6; if (maxCh < 1) maxCh = 1; if (maxCh < (int)sizeof sb - 1) sb[maxCh] = 0;   // never wider than the block that gets erased
     if (sb[0] >= 'a' && sb[0] <= 'z') sb[0] -= 32;
     dma->setTextColor(C(220, 80, 50)); dma->print(sb);
-  } else if (wxLine) {                                     // 2 panels, no room beside the clock: weather in text
-    static const char *const WN[] = {"Sun", "PtCld", "Cloud", "Rain", "Snow", "Storm"};
-    char wb[28], w2[24];
-    if (wxPop >= 0) snprintf(w2, sizeof w2, "H%d L%d %d%%", wxHi, wxLo, wxPop); else snprintf(w2, sizeof w2, "H%d L%d", wxHi, wxLo);
-    snprintf(wb, sizeof wb, "%s %s", WN[wxKind(wxCode)], w2);
-    int maxCh = (W - radarW) / 6; if (maxCh < 1) maxCh = 1;
-    if ((int)strlen(wb) > maxCh) strlcpy(wb, w2, sizeof wb);
-    if ((int)strlen(wb) > maxCh) wb[maxCh] = 0;
-    dma->setTextColor(C(110, 200, 255)); dma->print(wb);
   } else {
     dma->setTextColor(hexC(cfg.colScan)); if (fenceN >= 3) dma->print("Scanning fence"); else if (cfg.units) dma->printf("Scanning %d km", (int)(cfg.radius * 1.60934f + 0.5f)); else dma->printf("Scanning %d mi", (int)cfg.radius);
   }
-  int ipy = by + 37 + sh;
+  int ipy = by + 37 + sh + wy;
   if (cfg.idleFly) {
-    dma->setTextColor(hexC(cfg.colDate)); dma->setCursor(tx, by + 41 + sh);
-    dma->printf("%d Flyovers today", flyToday);
-    ipy = by + 46 + sh;
+    dma->setTextColor(hexC(cfg.colDate)); dma->setCursor(tx, by + 41 + sh + wy);
+    dma->printf(flyToday == 1 ? "%d Flyover today" : "%d Flyovers today", flyToday);
+    ipy = by + 46 + sh + wy;
   }
   dma->setFont(NULL);
   if (cfg.idleIp) drawMicro(tx, ipy, WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString().c_str() : "no wifi", C(70, 70, 70));
+  if (wxRow) {                                             // 2 panels: small icon, high, low and the chance of rain, under the date
+    int ry = by + 27 + sh;
+    wxMini(tx, ry, wxKind(wxCode));
+    dma->setTextSize(1); dma->setTextWrap(false); dma->setCursor(tx + 13, ry + 1);
+    dma->setTextColor(C(255, 150, 40)); dma->printf("H%d ", wxHi);
+    dma->setTextColor(C(110, 200, 255)); dma->printf("L%d", wxLo);
+    if (wxPop >= 0) { dma->setTextColor(C(60, 140, 255)); dma->printf(" %d%%", wxPop); }
+    dma->setTextWrap(true);
+  }
   if (wxCol) {                                             // weather column to the right of the clock block
     int wx = bx + W0 + 2;
-    drawWxIcon(wx + (cp2 ? 4 : 0), by, wxKind(wxCode));
+    drawWxIcon(wx, by, wxKind(wxCode));
     dma->setTextSize(1); dma->setTextWrap(false);
-    if (wxPop >= 0) { dma->setTextColor(C(60, 140, 255)); if (cp2) dma->setCursor(wx, by + 37); else dma->setCursor(wx + 18, by + 4); dma->printf("%d%%", wxPop); }
+    if (wxPop >= 0) { dma->setTextColor(C(60, 140, 255)); dma->setCursor(wx + 18, by + 4); dma->printf("%d%%", wxPop); }
     dma->setTextColor(C(255, 150, 40)); dma->setCursor(wx, by + 19); dma->printf("H%d", wxHi);
     dma->setTextColor(C(110, 200, 255)); dma->setCursor(wx, by + 28); dma->printf("L%d", wxLo);
     dma->setTextWrap(true);
@@ -4395,16 +4422,18 @@ bool hiddenByType(int i) {
 
 // ================= tracked flights (see /track) =================
 time_t localEpoch(const char *date, const char *hhmm, int defH) {     // "2026-12-20" + "15:30" in the board's time zone
-  int y, m, d, hh = defH, mm = 0;
-  if (sscanf(date, "%d-%d-%d", &y, &m, &d) != 3) return 0;
-  if (hhmm && hhmm[0]) sscanf(hhmm, "%d:%d", &hh, &mm);
+  int hh = defH, mm = 0, v[3];
+  if (fwInts(date, v, 3) != 3) return 0;
+  int y = v[0], m = v[1], d = v[2];
+  if (hhmm && hhmm[0]) { int w[2] = {hh, mm}; int k = fwInts(hhmm, w, 2); if (k > 0) hh = w[0]; if (k > 1) mm = w[1]; }
   struct tm t; memset(&t, 0, sizeof t);
   t.tm_year = y - 1900; t.tm_mon = m - 1; t.tm_mday = d; t.tm_hour = hh; t.tm_min = mm; t.tm_isdst = -1;
   return mktime(&t);
 }
 time_t isoToEpoch(const char *s) {                         // "2026-12-20T15:30:00Z" -> UTC epoch seconds, 0 if it does not parse
-  int y, mo, d, h, mi, se;
-  if (!s || sscanf(s, "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &h, &mi, &se) != 6) return 0;
+  int v[6];
+  if (!s || fwInts(s, v, 6) != 6) return 0;
+  int y = v[0], mo = v[1], d = v[2], h = v[3], mi = v[4], se = v[5];
   y -= (mo <= 2);
   long era = (y >= 0 ? y : y - 399) / 400; unsigned yoe = (unsigned)(y - era * 400);
   unsigned doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1; unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
@@ -4875,6 +4904,7 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
     static const GFXfont *const FONTS[] = {nullptr, &FWSansBold12, &FWSans12, &FWSansBold9, &FWMonoBold12, &FWSerifBold12, &FWSans6};
     static const int BASE[] = {0, 37, 37, 34, 36, 37, 31};      // text baseline (y) for each font
     int fi = cfg.cityFont; if (fi < 0 || fi > 6) fi = 3;
+    if (cp && cfg.cityPlain) fi = 6;                        // 2 panels, plain letters chosen
     uint16_t cc = hexC(cfg.colCity), ic = hexC(cfg.colIcon);
     const int lim = TW;                                     // (j) the whole text width; it was TW - 2
     bool block = (fi == 0);
@@ -4896,7 +4926,7 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
       if (need(5) > lim) gp = 3;                            // (j) 1st: close the gaps around the icon
       if (need(gp) > lim && fi == 1) { fi = 2; meas(fi); gp = need(5) > lim ? 3 : 5; }   // (j) 2nd: narrower regular weight (Sans bold choice only)
       if (need(gp) > lim && fi != 3 && fi != 6) { fi = 3; meas(fi); gp = need(5) > lim ? 3 : 5; }   // 3rd: the small bold font
-      if (need(gp) > lim && cp) block = true;               // two panels: even the small font is too wide, use the blocky font
+      if (need(gp) > lim && cp && !cfg.cityPlain) block = true;               // two panels: even the small font is too wide, use the blocky font
       if (block) { dma->setFont(NULL); dma->setTextWrap(true); }
     }
     if (block) {                                            // blocky built-in font: size 3 on 3 panels, size 2 on 2 panels
@@ -4920,12 +4950,12 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
     if (cfg.showProg && routeOk && lnX0 >= 0) {            // dotted line for the whole trip, green over the part already flown
       const int ly = 39 - cs; float pr = progressNow(in);
       uint16_t dot = C(140, 140, 140), grn = C(0, 220, 0);
-      lnX1 = dma->width() - cfg.border - 1 - 4;            // the journey line runs to the right, leaving a 4 pixel margin like the space above and below
+      { int rm = dma->width() - cfg.border - 1 - 4; if (lnX1 < rm) lnX1 = rm; }   // the journey line runs at least as far right as the airport pair, with a 4 pixel margin at most
       int done = pr < 0 ? 0 : (int)((lnX1 - lnX0 + 1) * pr / 100.0f + 0.5f);
       for (int x = lnX0; x <= lnX1; x++) { if (x - lnX0 < done) dma->drawPixel(x, ly, grn); else if (((x - lnX0) & 1) == 0) dma->drawPixel(x, ly, dot); }
     }
     if (cityOn && lnX0 >= 0) {                              // smallest print: 3 x 5 pixel capitals, one row below the line
-      uint16_t nc = C(150, 150, 150); int rb = dma->width() - cfg.border - 1 - 4;   // same right margin as the journey line
+      uint16_t nc = C(150, 150, 150); int rb = dma->width() - cfg.border - 1 - 4; if (lnX1 > rb) rb = lnX1;   // same right end as the journey line
       char nb[17];
       int nmax = ((rb - oX + 1) - 4) / 8; if (nmax > 15) nmax = 15;     // each name gets half the width
       if (nmax > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, nmax + 1); drawMicro(oX, 41 - cs, nb, nc); }                       // origin: left edge
@@ -5718,6 +5748,7 @@ void sendSettings(const String &msg) {
     for (int i = 0; i < 7; i++) h += String("<option value='") + i + "'" + (cfg.cityFont == i ? " selected" : "") + ">" + nm[i] + "</option>"; }
   spgFlush(h, fl0, false);
   h += F("</select></label>");
+  h += chk("2 panels: plain letters, not bold, for the airport pair (Sans regular, small)", "cpl", cfg.cityPlain);
   spgFlush(h, fl0, false);
   h += colorFld("City pair color", "ccy", cfg.colCity);
   spgFlush(h, fl0, false);
@@ -6007,7 +6038,7 @@ void saveSettingsFromForm() {
     String v = server.arg(n); if (v.length() == 5 && v[2] == ':') return v.substring(0, 2).toInt() * 60 + v.substring(3).toInt(); return cur; };
   cfg.nightStart = minArg("nst", cfg.nightStart); cfg.nightEnd = minArg("nnd", cfg.nightEnd);
   cfg.timeFont = (int)num("tfn", 0, 5, cfg.timeFont);
-  cfg.cityFont = (int)num("cfn", 0, 6, cfg.cityFont);
+  cfg.cityFont = (int)num("cfn", 0, 6, cfg.cityFont); cfg.cityPlain = server.hasArg("cpl");
   cfg.colCity = hexArg("ccy", cfg.colCity); cfg.colIcon = hexArg("cic", cfg.colIcon);
   { int ob = cfg.border; uint32_t oc = cfg.colBorder; cfg.border = (int)num("brw", 0, 3, cfg.border); cfg.colBorder = hexArg("brc", cfg.colBorder);
     if (ob != cfg.border || oc != cfg.colBorder) dma->clearScreen(); }   // old frame must not linger
@@ -6247,7 +6278,7 @@ String exportSettings(bool secrets) {
   d["gnd"] = cfg.showGround; d["logp"] = cfg.logOnPanel; d["rdr"] = cfg.showRadar; d["route"] = cfg.needRoute;
   d["hc"] = cfg.hideComm; d["hm"] = cfg.hideMil; d["hp"] = cfg.hidePriv; d["fsp"] = cfg.fnSpace; d["alm"] = cfg.alMode; d["alc"] = cfg.alCode; d["l3m"] = cfg.l3Mode; d["l4m"] = cfg.l4Mode; d["als"] = cfg.alScroll; d["apv"] = cfg.aeroPriv; d["cnp"] = cfg.cntPos;
   d["nen"] = cfg.nightOn; d["nst"] = cfg.nightStart; d["nnd"] = cfg.nightEnd; d["nbr"] = cfg.nightBri;
-  d["tfn"] = cfg.timeFont; d["cfn"] = cfg.cityFont; d["ccy"] = cfg.colCity; d["cic"] = cfg.colIcon;
+  d["tfn"] = cfg.timeFont; d["cfn"] = cfg.cityFont; d["cpl"] = cfg.cityPlain; d["ccy"] = cfg.colCity; d["cic"] = cfg.colIcon;
   d["brw"] = cfg.border; d["brc"] = cfg.colBorder; d["ctm"] = cfg.colTime; d["cdt"] = cfg.colDate; d["cst"] = cfg.colScan; d["ckr"] = cfg.clkRot;
   d["alias"] = cfg.alias; d["fence"] = cfg.fence; d["mina"] = cfg.minAlt; d["maxa"] = cfg.maxAlt; d["minm"] = cfg.minMph; d["maxm"] = cfg.maxMph; d["cat"] = cfg.catMask; d["unt"] = cfg.units; d["svr"] = cfg.showVr; d["wxo"] = cfg.wxOn; d["scy"] = cfg.showCity; d["spg"] = cfg.showProg;
   d["trkl"] = cfg.trkList; d["trkw"] = cfg.trkWinH; d["trkv"] = cfg.trkLiveMin;
@@ -6275,7 +6306,7 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   setB("gnd", cfg.showGround); setB("logp", cfg.logOnPanel); setB("rdr", cfg.showRadar); setB("route", cfg.needRoute);
   setB("hc", cfg.hideComm); setB("hm", cfg.hideMil); setB("hp", cfg.hidePriv); setB("fsp", cfg.fnSpace); setI("alm", cfg.alMode, 0, 2); setB("alc", cfg.alCode); setB("apv", cfg.aeroPriv); setI("l3m", cfg.l3Mode, 0, 1); setI("l4m", cfg.l4Mode, 0, 1); setB("als", cfg.alScroll); setI("cnp", cfg.cntPos, 0, 1);
   setB("nen", cfg.nightOn); setI("nst", cfg.nightStart, 0, 1439); setI("nnd", cfg.nightEnd, 0, 1439); setI("nbr", cfg.nightBri, 0, 255);
-  setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 6); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
+  setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 6); setB("cpl", cfg.cityPlain); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
   setI("brw", cfg.border, 0, 3); setU("brc", cfg.colBorder);
   setU("ctm", cfg.colTime); setU("cdt", cfg.colDate); setU("cst", cfg.colScan); setI("ckr", cfg.clkRot, 0, 2);
   setS("alias", cfg.alias); setS("fence", cfg.fence); setI("mina", cfg.minAlt, 0, 60000); setI("maxa", cfg.maxAlt, 0, 60000); setI("minm", cfg.minMph, 0, 2000); setI("maxm", cfg.maxMph, 0, 2000);
