@@ -13,7 +13,9 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
-// (20261223a) REMOTE ACCESS (OPTIONAL): the SignHQ iPhone app can now change settings and show messages when you are away from home Wi-Fi, through signhq.app. Off until the app pairs with the sign over your home network (POST /remote/pair; /remote/unpair turns it off, /remote/status shows it). The sign asks signhq.app for a command every 5 to 300 seconds (the server sets the pace) and posts its settings there when they change. Everything is end-to-end encrypted (AES-256-GCM) with a secret only the phone and sign know; the Wi-Fi name and password, account keys, the web password, firmware and logos are never sent or accepted.
+// (20261223c) SMALLER SCREEN COUNTER: the 1/2, 2/2 counter at the top right (and on the airport weather screen) now uses the smallest font, like the one under the logo.
+// (20261223c) LOGOS AT 32 COLORS: new logos are saved with at most 32 colors (a 64 byte palette plus one byte per pixel, 2368 bytes) instead of 4608 bytes, so each logo takes one flash block instead of two and the board holds about twice as many. The Logos page has a checkbox for it (on by default) and a button that converts the logos already saved. Old full color logos still work.
+// (20261223c) REMOTE ACCESS (OPTIONAL): the SignHQ iPhone app can now change settings and show messages when you are away from home Wi-Fi, through signhq.app. Off until the app pairs with the sign over your home network (POST /remote/pair; /remote/unpair turns it off, /remote/status shows it). The sign asks signhq.app for a command every 5 to 300 seconds (the server sets the pace) and posts its settings there when they change. Everything is end-to-end encrypted (AES-256-GCM) with a secret only the phone and sign know; the Wi-Fi name and password, account keys, the web password, firmware and logos are never sent or accepted.
 // (20261222g) No change in this ESP32 build apart from the version number: the new optional Bitcoin miner is ESP32-S3 only.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
@@ -1699,7 +1701,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223a"
+#define FW_VERSION  "20261223c"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -4151,6 +4153,18 @@ void drawIdleIp(bool always) {                             // small dim IP addre
 }
 static char lgCodes[40][6]; static int lgN = 0; static unsigned long lgScanAt = 0;
 static uint16_t lgBuf[48 * 48]; static char lgCur[6] = ""; static bool lgOk = false; int lgX = -1, lgY = -1;
+
+#define LOGO_RAW 4608                                      // stored logo, full color: 48 x 48 RGB565
+#define LOGO_PAL 2368                                      // stored logo, 32 colors: 32 RGB565 palette entries (64 bytes) + 2304 one-byte indices; one flash block instead of two
+static bool logoSizeOk(size_t n) { return n == LOGO_RAW || n == LOGO_PAL; }
+static bool logoRead(File &f, uint16_t *dst) {             // either stored format -> 2304 RGB565 pixels
+  if (f.size() == LOGO_RAW) return f.read((uint8_t *)dst, LOGO_RAW) == LOGO_RAW;
+  if (f.size() != LOGO_PAL) return false;
+  uint16_t pal[32]; if (f.read((uint8_t *)pal, 64) != 64) return false;
+  uint8_t ck[256]; int i = 0;
+  while (i < 2304) { int n = f.read(ck, 2304 - i < 256 ? 2304 - i : 256); if (n <= 0) return false; for (int k = 0; k < n; k++) dst[i + k] = pal[ck[k] & 31]; i += n; }
+  return true;
+}
 void scanLogos() {                                         // which logos are saved on the board
   lgN = 0;
   if (!logoReady) return;
@@ -4160,7 +4174,7 @@ void scanLogos() {                                         // which logos are sa
     File f = d.openNextFile(); if (!f) break;
     String nm = f.name(); int sl = nm.lastIndexOf('/'); if (sl >= 0) nm = nm.substring(sl + 1);
     int dot = nm.indexOf('.');
-    if (dot > 0 && dot < 6 && nm.endsWith(".bin") && f.size() == 48 * 48 * 2) strlcpy(lgCodes[lgN++], nm.substring(0, dot).c_str(), 6);
+    if (dot > 0 && dot < 6 && nm.endsWith(".bin") && logoSizeOk(f.size())) strlcpy(lgCodes[lgN++], nm.substring(0, dot).c_str(), 6);
     f.close();
   }
   d.close();
@@ -4168,8 +4182,8 @@ void scanLogos() {                                         // which logos are sa
 bool loadLogoRam(const char *code) {
   char path[24]; snprintf(path, sizeof path, "/logos/%s.bin", code);
   File f = LittleFS.open(path, "r");
-  if (!f || f.size() != sizeof lgBuf) { if (f) f.close(); return false; }
-  bool ok = f.read((uint8_t *)lgBuf, sizeof lgBuf) == (int)sizeof lgBuf;
+  if (!f || !logoSizeOk(f.size())) { if (f) f.close(); return false; }
+  bool ok = logoRead(f, lgBuf);
   f.close(); return ok;
 }
 void drawIdleLogo() {
@@ -4629,9 +4643,9 @@ bool drawLogoFile(const char *code) {
   char path[24]; snprintf(path, sizeof path, "/logos/%s.bin", code);
   if (!LittleFS.exists(path)) { if (logoVerbose) dbg("logo: no file %s\n", path); return false; }
   File f = LittleFS.open(path, "r");
-  if (!f || f.size() != 48 * 48 * 2) { if (logoVerbose) dbg("logo: %s has %d bytes, need 4608\n", path, f ? (int)f.size() : -1); if (f) f.close(); return false; }
+  if (!f || !logoSizeOk(f.size())) { if (logoVerbose) dbg("logo: %s has %d bytes, need 4608 or 2368\n", path, f ? (int)f.size() : -1); if (f) f.close(); return false; }
   if (logoSz != 48) {                                      // smaller logo: average blocks of the 48 x 48 picture
-    if (f.read((uint8_t *)lgBuf, sizeof lgBuf) != (int)sizeof lgBuf) { f.close(); return false; }
+    if (!logoRead(f, lgBuf)) { f.close(); return false; }
     f.close(); lgCur[0] = 0;                               // the bouncing-logo copy in memory was just overwritten
     for (int oy = 0; oy < logoSz; oy++) for (int ox = 0; ox < logoSz; ox++) {
       int x0 = ox * 48 / logoSz, x1 = ((ox + 1) * 48 + logoSz - 1) / logoSz, y0 = oy * 48 / logoSz, y1 = ((oy + 1) * 48 + logoSz - 1) / logoSz;
@@ -4646,11 +4660,9 @@ bool drawLogoFile(const char *code) {
     }
     return true;
   }
-  static uint16_t row[48];
-  for (int y = 0; y < 48; y++) {
-    if (f.read((uint8_t *)row, sizeof row) != sizeof row) { if (logoVerbose) dbg("logo: read failed at row %d\n", y); f.close(); return false; }
-    for (int x = 0; x < 48; x++) if (row[x] != 0xF81F) dma->drawPixel(logoX + x, logoY + y, row[x]);   // 0xF81F = transparent (stays dark)
-  }
+  if (!logoRead(f, lgBuf)) { if (logoVerbose) dbg("logo: read failed\n"); f.close(); return false; }
+  lgCur[0] = 0;                                            // the bouncing-logo copy in memory was just overwritten
+  for (int y = 0; y < 48; y++) for (int x = 0; x < 48; x++) { uint16_t v = lgBuf[y * 48 + x]; if (v != 0xF81F) dma->drawPixel(logoX + x, logoY + y, v); }   // 0xF81F = transparent (stays dark)
   f.close();
   return true;
 }
@@ -4893,8 +4905,8 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
       char cb[12]; snprintf(cb, sizeof cb, "%d/%d", idx + 1, total);
       drawMicro(LX + (LS - (int)strlen(cb) * 4) / 2, LY + LS + (cp ? 2 : 1), cb, C(130, 130, 130));
     } else {
-      dma->setCursor(dma->width() - 1 - 18 - cfg.border, 4);
-      dma->printf("%d/%d", idx + 1, total);
+      char cb[12]; snprintf(cb, sizeof cb, "%d/%d", idx + 1, total);   // smallest font (3 x 5), right aligned
+      drawMicro(dma->width() - 1 - cfg.border - microW(cb), 4, cb, C(130, 130, 130));
     }
   }
 
@@ -5054,7 +5066,7 @@ static void drawEmergency(Plane &p, int idx, int total) {
   dma->setFont(NULL); dma->setTextWrap(false);
   dma->setTextSize(2); dma->setTextColor(C(255, 255, 255));                       // flight number or callsign
   { const char *cs = (in && in->identIata[0]) ? in->identIata : (p.call[0] ? p.call : p.icao); strlcpy(t, cs, sizeof t); if ((int)strlen(t) > avail / 2) t[avail / 2] = 0; dma->setCursor(L, b + 18); dma->print(t); }
-  if (total > 1) { snprintf(t, sizeof t, "%d/%d", idx + 1, total); dma->setTextSize(1); dma->setTextColor(C(150, 150, 150)); dma->setCursor(W - b - 2 - (int)strlen(t) * 6, b + 18); dma->print(t); }
+  if (total > 1) { snprintf(t, sizeof t, "%d/%d", idx + 1, total); drawMicro(W - b - 2 - microW(t), b + 18, t, C(150, 150, 150)); }
   dma->setTextSize(1);
   const char *o = (in && in->done && in->orig[0] && strcmp(in->orig, "?")) ? in->orig : "";
   const char *d = (in && in->done && in->dest[0] && strcmp(in->dest, "?")) ? in->dest : "";
@@ -6140,12 +6152,21 @@ fetch('/location/cur').then(function(r){return r.json()}).then(function(c){
 </script>
 )HTML";
 
+static bool logoSend(File &f) {                            // sends a stored logo as 4608 bytes of RGB565, whichever format is stored (the logos page and backups always see full color)
+  uint8_t ck[384];
+  if (f.size() == LOGO_RAW) { int left = LOGO_RAW; while (left > 0) { int n = f.read(ck, left < 384 ? left : 384); if (n <= 0) return false; server.sendContent((const char *)ck, n); left -= n; } return true; }
+  uint16_t pal[32]; if (f.size() != LOGO_PAL || f.read((uint8_t *)pal, 64) != 64) return false;
+  uint8_t ix[192]; int left = 2304;
+  while (left > 0) { int n = f.read(ix, left < 192 ? left : 192); if (n <= 0) return false; for (int k = 0; k < n; k++) { uint16_t v = pal[ix[k] & 31]; ck[2 * k] = v & 255; ck[2 * k + 1] = v >> 8; } server.sendContent((const char *)ck, 2 * n); left -= n; }
+  return true;
+}
 // ---- /logos page: pick PNG/JPG/SVG files named by airline code (DL.png, WN.png); the browser shrinks them to 48x48 ----
 const char LOGO_PAGE[] PROGMEM = R"HTML(<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
 <title>Logos</title><body style="font-family:sans-serif;max-width:640px;margin:1em auto;padding:0 1em">
 <h2>Airline logos</h2>
 <p><label><input type=checkbox id=tr> Transparent background (shows as dark on the display)</label><br>
 <label><input type=checkbox id=trw> ...also treat white as transparent (use with the box above)</label><br>
+<label><input type=checkbox id=q32 checked> Save with 32 colors (uses half the space, looks the same for flat logos)</label><br>
 <small>Applies to everything saved below, whichever method you use. Gray squares in the thumbnails are transparent pixels.</small></p>
 <h3>Airlines seen without a logo</h3>
 <p>The board remembers every airline it has shown without a logo. Tap one to select it, then add its logo.</p>
@@ -6170,6 +6191,7 @@ Selected: <b id=selc></b> <span id=seln></span><br>
 <input type=file id=f multiple accept="image/*"> <button onclick=go()>Upload</button>
 <h3>Backup and restore</h3>
 <p><button onclick=backup()>Download a backup of all logos</button></p>
+<p><button onclick=shrinkAll()>Convert saved logos to 32 colors</button> <small>(frees flash space; needs the box above ticked)</small></p>
 <p>Restore from a backup file: <input type=file accept=".bin" onchange=restore(this)></p>
 <small>The backup is one file with every logo exactly as saved (backgrounds and all). Restoring puts them back on the board, replacing any with the same code.</small>
 <pre id=out></pre><h3>On the board</h3><div id=list>loading...</div>
@@ -6177,21 +6199,39 @@ Selected: <b id=selc></b> <span id=seln></span><br>
 const out=document.getElementById('out');
 const th=new Map();
 function tmo(p,ms,msg){let t;return Promise.race([p,new Promise((_,r)=>{t=setTimeout(()=>r(msg),ms)})]).finally(()=>clearTimeout(t))}
+function q32(v){const m=new Map();let tr=false;
+for(let i=0;i<2304;i++){const c=v[i];if(c==0xF81F)tr=true;else m.set(c,(m.get(c)||0)+1)}
+const N=tr?31:32,cs=[...m].map(([c,n])=>({c,n,r:((c>>11)&31)*255/31,g:((c>>5)&63)*255/63,b:(c&31)*255/31}));
+let bx=[cs];
+if(cs.length<=N)bx=cs.map(p=>[p]);else while(bx.length<N){let bi=-1,bs=0,bk='r';
+bx.forEach((a,i)=>{if(a.length<2)return;let t=0;for(const p of a)t+=p.n;for(const k of['r','g','b']){let lo=255,hi=0;for(const p of a){if(p[k]<lo)lo=p[k];if(p[k]>hi)hi=p[k]}const s=(hi-lo)*Math.sqrt(t);if(s>bs){bs=s;bi=i;bk=k}}});
+if(bi<0)break;const a=bx[bi].slice().sort((p,q)=>p[bk]-q[bk]);let t=0;for(const p of a)t+=p.n;let h=0,j=0;for(;j<a.length-1;j++){h+=a[j].n;if(h*2>=t)break}
+bx.splice(bi,1,a.slice(0,j+1),a.slice(j+1))}
+const pal=new Uint16Array(32),rgb=[];
+bx.forEach((a,i)=>{let t=0,r=0,g=0,b=0;for(const p of a){t+=p.n;r+=p.r*p.n;g+=p.g*p.n;b+=p.b*p.n}r/=t;g/=t;b/=t;let c=(Math.round(r*31/255)<<11)|(Math.round(g*63/255)<<5)|Math.round(b*31/255);if(c==0xF81F)c=0xF83F;pal[i]=c;rgb.push([r,g,b])});
+const n=bx.length,ti=tr?n:-1;if(tr)pal[n]=0xF81F;
+const idx=new Map(),out=new Uint8Array(2368),px=new Uint16Array(2304);
+for(let i=0;i<32;i++){out[i*2]=pal[i]&255;out[i*2+1]=pal[i]>>8}
+for(let i=0;i<2304;i++){const c=v[i];let k;if(c==0xF81F)k=ti;else if(idx.has(c))k=idx.get(c);else{const r=((c>>11)&31)*255/31,g=((c>>5)&63)*255/63,b=(c&31)*255/31;let bd=1e9;k=0;for(let j=0;j<n;j++){const d=(r-rgb[j][0])**2+(g-rgb[j][1])**2+(b-rgb[j][2])**2;if(d<bd){bd=d;k=j}}idx.set(c,k)}
+out[64+i]=k;px[i]=pal[k]}
+return{out,px}}
+function mkLogo(v){return document.getElementById('q32').checked?q32(v):{out:new Uint8Array(v.buffer.slice(0)),px:v}}
 async function push(code,src){
 const img=new Image();img.crossOrigin='anonymous';img.src=src;
 try{await tmo(img.decode(),8000,'that website took too long to answer')}catch(e){img.src='';throw e}
 const c=document.createElement('canvas');c.width=c.height=48;const x=c.getContext('2d');const T=document.getElementById('tr').checked,WH=document.getElementById('trw').checked;if(!T){x.fillStyle='#fff';x.fillRect(0,0,48,48)}
 const w=img.naturalWidth||48,h=img.naturalHeight||48,k=Math.min(44/w,44/h),dw=w*k,dh=h*k;
 x.imageSmoothingQuality='high';x.drawImage(img,(48-dw)/2,(48-dh)/2,dw,dh);
-const d=x.getImageData(0,0,48,48).data,b=new Uint8Array(4608);
+const d=x.getImageData(0,0,48,48).data,v16=new Uint16Array(2304);
 for(let i=0;i<2304;i++){let r=d[i*4],g=d[i*4+1],bl=d[i*4+2],a=d[i*4+3],v;
 if(T&&(a<128||(WH&&r>=240&&g>=240&&bl>=240)))v=0xF81F;
 else{if(T){r=r*a/255;g=g*a/255;bl=bl*a/255}v=((r&0xF8)<<8)|((g&0xFC)<<3)|(bl>>3);if(v==0xF81F)v=0xF83F}
-b[i*2]=v&255;b[i*2+1]=v>>8}
+v16[i]=v}
+const qq=mkLogo(v16),b=qq.out;
 const fd=new FormData();fd.append('f',new Blob([b]),code+'.bin');
 const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),20000);let r;
 try{r=await fetch('/logos/upload',{method:'POST',body:fd,signal:ac.signal})}catch(e){throw 'the board did not answer (it may be busy, try again)'}finally{clearTimeout(tm)}
-if(!r.ok)throw 'board said '+r.status;th.set(code+'.bin',b.buffer.slice(0))}
+if(!r.ok)throw 'board said '+r.status;th.set(code+'.bin',qq.px.buffer.slice(0))}
 const SRC=[['Symbol only (Soaring Symbols)',c=>'https://soaringsymbols.org/api/airlines/'+c+'/icon.png?viewbox=auto'],
 ['Tail (Soaring Symbols)',c=>'https://soaringsymbols.org/api/airlines/'+c+'/tail.png'],
 ['Collection A',c=>'https://cdn.jsdelivr.net/gh/spydogenesis/airlines-logo@latest/airlines-logo/200x200/'+c+'.png'],
@@ -6214,9 +6254,15 @@ const nm=new Uint8Array(8),code=f.replace('.bin','');for(let i=0;i<Math.min(8,co
 parts.push(nm,new Uint8Array(buf));n++}
 const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts,{type:'application/octet-stream'}));
 a.download='flyoverwall-logos-backup-'+new Date().toISOString().slice(0,10)+'.bin';a.click();out.textContent+=n+' logos backed up\n'}
+async function shrinkAll(){out.textContent='';if(!document.getElementById('q32').checked){out.textContent='Tick the 32 colors box first.\n';return}
+const buf=await (await fetch('/logos/all')).arrayBuffer(),u=new Uint8Array(buf);let n=0;
+for(let o=0;o+4616<=u.length;o+=4616){let code='';for(let i=0;i<8&&u[o+i];i++)code+=String.fromCharCode(u[o+i]);
+const q=q32(new Uint16Array(u.slice(o+8,o+4616).buffer)),fd=new FormData();fd.append('f',new Blob([q.out]),code+'.bin');
+const r=await fetch('/logos/upload',{method:'POST',body:fd});out.textContent+=code+(r.ok?' converted':' FAILED')+'\n';n++}
+out.textContent+=n+' logos converted\n';load()}
 async function restore(inp){const f=inp.files[0];if(!f)return;out.textContent='';const b=new Uint8Array(await f.arrayBuffer());let n=0;
 for(let o=0;o+4616<=b.length;o+=4616){let code='';for(let i=0;i<8&&b[o+i];i++)code+=String.fromCharCode(b[o+i]);
-const fd=new FormData();fd.append('f',new Blob([b.slice(o+8,o+4616)]),code+'.bin');
+const fd=new FormData();fd.append('f',new Blob([mkLogo(new Uint16Array(b.slice(o+8,o+4616).buffer)).out]),code+'.bin');
 const r=await fetch('/logos/upload',{method:'POST',body:fd});out.textContent+=code+(r.ok?' restored':' FAILED')+'\n';n++}
 out.textContent+=n+' logos processed\n';load()}
 async function fetchAll(){out.textContent='';
@@ -7138,7 +7184,7 @@ void setupWeb() {
     String f = server.arg("f"); f.replace("/", ""); f.replace("..", "");
     File fl = logoReady ? LittleFS.open("/logos/" + f, "r") : File();
     if (!fl) { server.send(404, "text/plain", "none"); return; }
-    server.streamFile(fl, "application/octet-stream"); fl.close();
+    server.setContentLength(CONTENT_LENGTH_UNKNOWN); server.send(200, "application/octet-stream", ""); logoSend(fl); server.sendContent(""); fl.close();
   });
   server.on("/logos/all", HTTP_GET, []() {                  // every stored logo in one answer: 8-byte code + 4608 bytes each (the backup format)
     if (!checkAuth()) return server.requestAuthentication();
@@ -7148,12 +7194,11 @@ void setupWeb() {
     File d = LittleFS.open("/logos");
     if (d) {
       for (File e = d.openNextFile(); e; e = d.openNextFile()) {
-        if (e.size() != 4608) continue;
+        if (!logoSizeOk(e.size())) continue;
         String nm = e.name(); int sl = nm.lastIndexOf('/'); if (sl >= 0) nm = nm.substring(sl + 1); nm.replace(".bin", "");
         char hd[8]; memset(hd, 0, 8); for (unsigned i = 0; i < nm.length() && i < 8; i++) hd[i] = nm[i];
         server.sendContent(hd, 8);
-        uint8_t ck[384]; int left = 4608;                      // small pieces: nothing big stays in memory
-        while (left > 0) { int n = e.read(ck, left < 384 ? left : 384); if (n <= 0) break; server.sendContent((const char *)ck, n); left -= n; }
+        logoSend(e);
         yield();
       }
     }
