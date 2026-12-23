@@ -47,7 +47,7 @@ The optional Bitcoin miner screens (ESP32-S3 build) are not in the gallery yet.
   - **These 3D-printed parts are made only for Waveshare 2.5 mm (0.098 in) pitch 64 x 64 LED matrix panels.** They will not fit panels from other makers, other pitches (such as 3 mm, 4 mm or 5 mm) or other sizes. Check your panel against the drawings before you print.
 
 ## Install (Arduino IDE)
-1. Install the ESP32 board package **version 3.3.0** (Tools > Board > Boards Manager, "esp32 by Espressif Systems"; version 4.x does not work yet), then the libraries listed in [`docs/THIRD_PARTY_LICENSES.txt`](docs/THIRD_PARTY_LICENSES.txt) (ESP32-HUB75-MatrixPanel-I2S-DMA, Adafruit GFX, ArduinoJson 7).
+1. Install the ESP32 board package **version 3.3.0** (Tools > Board > Boards Manager, "esp32 by Espressif Systems"; the S3 build also works on 4.0.0, the ESP32 build does not fit on 4.x), then the libraries listed in [`docs/THIRD_PARTY_LICENSES.txt`](docs/THIRD_PARTY_LICENSES.txt) (ESP32-HUB75-MatrixPanel-I2S-DMA, Adafruit GFX, ArduinoJson 7).
 2. Open `firmware/FlyoverWall_ESP32` (or `FlyoverWall_ESP32S3`). Use that folder's `partitions.csv`; the header of the `.ino` lists the exact board settings.
 3. Upload once over USB. After that, use ArduinoOTA or the `/update` page.
 4. Join the sign's setup Wi-Fi and follow the wizard.

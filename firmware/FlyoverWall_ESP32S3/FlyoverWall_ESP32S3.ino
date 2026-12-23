@@ -16,9 +16,10 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
-// (20261223c) SMALLER SCREEN COUNTER: the 1/2, 2/2 counter at the top right (and on the airport weather screen) now uses the smallest font, like the one under the logo.
-// (20261223c-S3) LOGOS AT 32 COLORS: new logos are saved with at most 32 colors (a 64 byte palette plus one byte per pixel, 2368 bytes) instead of 4608 bytes, so each logo takes one flash block instead of two and the board holds about twice as many. The Logos page has a checkbox for it (on by default) and a button that converts the logos already saved. Old full color logos still work.
-// (20261223c-S3) REMOTE ACCESS (OPTIONAL): the SignHQ iPhone app can now change settings and show messages when you are away from home Wi-Fi, through signhq.app. Same behavior as the ESP32 build of this version (pair at /remote/pair, turn off at /remote/unpair, check /remote/status); end-to-end encrypted, and it never carries Wi-Fi or account secrets, firmware or logos.
+// (20261223d) ESP32 CORE 4.x: the remote access encryption now uses the PSA crypto calls when the classic mbedtls headers are missing, so the build compiles on ESP32 Arduino core 4.x as well as 3.x. (The ESP32 build still only fits on 3.x.)
+// (20261223d) SMALLER SCREEN COUNTER: the 1/2, 2/2 counter at the top right (and on the airport weather screen) now uses the smallest font, like the one under the logo.
+// (20261223d-S3) LOGOS AT 32 COLORS: new logos are saved with at most 32 colors (a 64 byte palette plus one byte per pixel, 2368 bytes) instead of 4608 bytes, so each logo takes one flash block instead of two and the board holds about twice as many. The Logos page has a checkbox for it (on by default) and a button that converts the logos already saved. Old full color logos still work.
+// (20261223d-S3) REMOTE ACCESS (OPTIONAL): the SignHQ iPhone app can now change settings and show messages when you are away from home Wi-Fi, through signhq.app. Same behavior as the ESP32 build of this version (pair at /remote/pair, turn off at /remote/unpair, check /remote/status); end-to-end encrypted, and it never carries Wi-Fi or account secrets, firmware or logos.
 // (20261222g-S3) OPTIONAL BITCOIN MINER (ESP32-S3 only, off by default): Stratum v1 client and SHA-256 core taken from SocialSign 20261221d, which follows NerdMiner v2 (GPL-3.0, github.com/BitMaker-hub/NerdMiner_v2). Settings, tab 4: pool, port, your public Bitcoin address, share difficulty, mining duty (CPU), processor core, redraws per second while mining, pause while planes are shown (default on), and mining progress under the clock. Screensaver choice "Bitcoin miner status". New Terms page box (bit 256). It was tested on a PC against a fake pool; it has not been tried on a live pool or on a sign. Wi-Fi updates (OTA + web) unchanged.
 // (20261221b) FREE ROUTES (OPTIONAL): new opt-in service adsbdb.com (api.adsbdb.com), terms bit 128, off until the owner ticks it on the Terms page. It looks up one callsign at a time (7 s apart) when FlightAware is off, has no key, or has used its daily lookups, and once more for a flight FlightAware found no route for. Private N-number aircraft are skipped as before. Answers are kept only in the 100-flight memory. The Terms page credits the route data (David Taylor, Jim Mason) and repeats the service's notice that route data may not be copied, published or put into other databases without permission. Wi-Fi updates (OTA + web) unchanged.
 // (20261221a) FEWER FLIGHTAWARE LOOKUPS: (1) Private N-number aircraft are no longer looked up by default (they rarely have a route, and in a busy area they used most of the day's lookups); new Settings checkbox "Also look up private (N-number) aircraft" turns it back on. (2) The sign remembers the last 100 looked-up flights instead of 32, so a plane that comes back is not looked up again. (3) A lookup uses a credit only when FlightAware answered, and a failed lookup is tried again only after a network error or a server error (429, 5xx), not after a rejected request. (4) Flyovers today also counts aircraft whose route lookup finished with no route, or was skipped. Wi-Fi updates (OTA + web) unchanged.
@@ -1707,7 +1708,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223c-S3"
+#define FW_VERSION  "20261223d-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -7026,16 +7027,29 @@ String obPage(int s, const String &err) {
 // every 5 to 300 seconds (the server says how often), and posts its settings there whenever they change. Everything is end-to-end
 // encrypted with a secret that only the phone and this sign know; signhq.app only stores encrypted messages it cannot read.
 // It never carries the Wi-Fi name or password, account keys, firmware, logos or the web password (see rmKeyOk()).
+#if __has_include(<mbedtls/gcm.h>)
 #include <mbedtls/md.h>
 #include <mbedtls/gcm.h>
+#define RM_MBED 1                                          // ESP32 Arduino core 3.x: classic mbedtls calls
+#else
+#include <psa/crypto.h>                                    // ESP32 Arduino core 4.x hides those headers: same crypto through the PSA interface
+static bool rmPsaOk() { static bool done = false, ok = false; if (!done) { ok = psa_crypto_init() == PSA_SUCCESS; done = true; } return ok; }
+#endif
 // ==== remote access: crypto and message format (see docs/relay-spec.md in the SignHQ repository) ====
 // Keys: id, auth and enc come from HMAC-SHA256 of fixed labels, keyed with the 32-byte pairing secret.
 // A message is base64url(seq[4] || nonce[12] || ciphertext || tag[16]), AES-256-GCM, AAD = id + direction letter + seq[4].
 static bool rmHmac(const uint8_t *key, size_t kl, const char *msg, uint8_t out[32]) {
 #ifdef RM_HOST
   unsigned int ol = 32; return HMAC(EVP_sha256(), key, (int)kl, (const uint8_t *)msg, strlen(msg), out, &ol) != NULL;
-#else
+#elif defined(RM_MBED)
   return mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), key, kl, (const uint8_t *)msg, strlen(msg), out) == 0;
+#else
+  if (!rmPsaOk()) return false;
+  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT; psa_key_id_t id = 0;
+  psa_set_key_type(&a, PSA_KEY_TYPE_HMAC); psa_set_key_bits(&a, kl * 8); psa_set_key_usage_flags(&a, PSA_KEY_USAGE_SIGN_MESSAGE); psa_set_key_algorithm(&a, PSA_ALG_HMAC(PSA_ALG_SHA_256));
+  if (psa_import_key(&a, key, kl, &id) != PSA_SUCCESS) return false;
+  size_t ol = 0; bool ok = psa_mac_compute(id, PSA_ALG_HMAC(PSA_ALG_SHA_256), (const uint8_t *)msg, strlen(msg), out, 32, &ol) == PSA_SUCCESS && ol == 32;
+  psa_destroy_key(id); return ok;
 #endif
 }
 static bool rmGcm(bool enc, const uint8_t key[32], const uint8_t iv[12], const uint8_t *aad, size_t al, const uint8_t *in, size_t n, uint8_t *out, uint8_t tag[16]) {
@@ -7051,6 +7065,22 @@ static bool rmGcm(bool enc, const uint8_t key[32], const uint8_t iv[12], const u
   if (ok && enc) ok = EVP_CIPHER_CTX_ctrl(c, EVP_CTRL_GCM_GET_TAG, 16, tag) == 1;
   if (c) EVP_CIPHER_CTX_free(c);
   return ok;
+#elif !defined(RM_MBED)
+  if (!rmPsaOk()) return false;
+  psa_key_attributes_t a = PSA_KEY_ATTRIBUTES_INIT; psa_key_id_t id = 0;
+  psa_set_key_type(&a, PSA_KEY_TYPE_AES); psa_set_key_bits(&a, 256); psa_set_key_usage_flags(&a, PSA_KEY_USAGE_ENCRYPT | PSA_KEY_USAGE_DECRYPT);
+  psa_set_key_algorithm(&a, PSA_ALG_AEAD_WITH_SHORTENED_TAG(PSA_ALG_GCM, 16));
+  if (psa_import_key(&a, key, 32, &id) != PSA_SUCCESS) return false;
+  uint8_t *tmp = (uint8_t *)malloc(n + 16); if (!tmp) { psa_destroy_key(id); return false; }
+  size_t ol = 0; bool ok;
+  if (enc) {
+    ok = psa_aead_encrypt(id, PSA_ALG_AEAD_WITH_SHORTENED_TAG(PSA_ALG_GCM, 16), iv, 12, aad, al, in, n, tmp, n + 16, &ol) == PSA_SUCCESS && ol == n + 16;
+    if (ok) { memcpy(out, tmp, n); memcpy(tag, tmp + n, 16); }
+  } else {
+    uint8_t *ct = (uint8_t *)malloc(n + 16); ok = ct != NULL;
+    if (ok) { memcpy(ct, in, n); memcpy(ct + n, tag, 16); ok = psa_aead_decrypt(id, PSA_ALG_AEAD_WITH_SHORTENED_TAG(PSA_ALG_GCM, 16), iv, 12, aad, al, ct, n + 16, tmp, n + 16, &ol) == PSA_SUCCESS && ol == n; if (ok) memcpy(out, tmp, n); free(ct); }
+  }
+  free(tmp); psa_destroy_key(id); return ok;
 #else
   mbedtls_gcm_context g; mbedtls_gcm_init(&g);
   bool ok = mbedtls_gcm_setkey(&g, MBEDTLS_CIPHER_ID_AES, key, 256) == 0;
