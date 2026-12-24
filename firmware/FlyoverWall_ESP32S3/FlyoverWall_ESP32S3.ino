@@ -16,6 +16,7 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261223h-S3) CLOCK COLOR EFFECTS, BLINKING COLON, AM/PM OPTIONS: the idle clock time can fade from the clock color to an end color (left to right or top to bottom) or show a rainbow. Settings: Clock time color effect and Clock time fade end color. Also: a checkbox makes the colon blink once a second (the digits never move), AM/PM can have its own color, and AM/PM can be stacked (A over M) beside the minutes to save width. Works together with the hourly color change.
 // (20261223g-S3) PANEL SIGNAL TIMING: the panel test page (/hwtest) has two advanced options, Clock speed (8, 10, 16 or 20 MHz) and Flip clock phase, saved on the board and applied at start-up. They can fix a color that comes out wrong on part of the sign when one data wire arrives late. Factory values: 10 MHz, phase not flipped. After saving, the display restarts and shows the color bars.
 // (20261223f-S3) ONE-PANEL SETUP: until the setup wizard (or the panel test page) has confirmed your panel count and adapter version, the display drives a single 64 pixel panel, so the first panel in the chain always shows a readable setup screen whether your sign has 1, 2, 3 or more panels. The setup screen has a compact layout for it. Saving the hardware step restarts the display with your real panel count.
 // (20261223e-S3) WI-FI PICKER: the setup wizard and Settings now show a list of the Wi-Fi networks the display can see (strongest first, with signal strength), plus Scan again and Other (type the name) for hidden networks, instead of a box you had to type in.
@@ -1713,7 +1714,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223g-S3"
+#define FW_VERSION  "20261223h-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2094,6 +2095,10 @@ struct Cfg {
   uint32_t colCity, colIcon;               // city pair and airplane icon colors
   int hopSec, hopPx;                       // idle clock: jump every hopSec seconds by hopPx pixels (0 = glide smoothly)
   uint32_t colTime, colDate, colScan;      // idle clock colors as 0xRRGGBB
+  bool colonBlink, apStack, apOwn;         // blinking colon, AM/PM stacked (A over M), AM/PM in its own color
+  uint32_t colAp;                          // AM/PM color
+  int timeGrad;                            // clock time color effect: 0 solid, 1 fade left to right, 2 fade top to bottom, 3 rainbow
+  uint32_t colTimeEnd;                     // end color of the fade
   int clkRot;                              // clock time color: 0 fixed, 1 changes every hour (rainbow order), 2 changes every hour (random)
   bool showGround, logOnPanel, showRadar, needRoute;
   String osId, osSecret, aeroKey, ssid, pass;
@@ -2327,6 +2332,8 @@ void loadCfg() {
   cfg.hopSec = p.getInt("hop", DEF_HOP_SECONDS); cfg.hopPx = p.getInt("hpx", DEF_HOP_PIXELS);
   cfg.colTime = p.getUInt("ctm", DEF_COL_TIME); cfg.colDate = p.getUInt("cdt", DEF_COL_DATE); cfg.colScan = p.getUInt("cst", DEF_COL_SCAN);
   cfg.clkRot = p.getInt("ckr", 0); if (cfg.clkRot < 0 || cfg.clkRot > 2) cfg.clkRot = 0;
+  cfg.timeGrad = p.getInt("tgr", 0); if (cfg.timeGrad < 0 || cfg.timeGrad > 3) cfg.timeGrad = 0; cfg.colTimeEnd = p.getUInt("ctg", 0x00AAFF);
+  cfg.colonBlink = p.getBool("cbl", false); cfg.apStack = p.getBool("aps", false); cfg.apOwn = p.getBool("apo", false); cfg.colAp = p.getUInt("apc", 0x80C0FF);
   cfg.showGround = p.getBool("gnd", DEF_SHOW_ON_GROUND);
   cfg.logOnPanel = p.getBool("logp", DEF_LOG_ON_PANEL);
   cfg.showRadar = p.getBool("rdr", DEF_IDLE_SHOW_RADAR);
@@ -2378,7 +2385,7 @@ void saveCfg() {
   p.putInt("mport", cfg.mPort); p.putFloat("mdiff", cfg.mDiff); p.putInt("mduty", cfg.mDuty); p.putInt("mcore", cfg.mCore); p.putInt("mfps", cfg.mFps); p.putUInt("mcl", cfg.colMine);
 #endif
    p.putBool("c24", cfg.clk24); p.putInt("dfm", cfg.dateFmt); p.putInt("imk", cfg.idleMask); p.putInt("icy", cfg.idleCycle); p.putBool("irn", cfg.idleRand); p.putBool("iip", cfg.idleIp); p.putBool("ifl", cfg.idleFly); p.putInt("cnp", cfg.cntPos); p.putInt("l3m", cfg.l3Mode); p.putInt("l4m", cfg.l4Mode); p.putInt("alm", cfg.alMode); p.putBool("alc", cfg.alCode); p.putBool("als", cfg.alScroll); p.putInt("brw", cfg.border); p.putUInt("brc", cfg.colBorder);
-  p.putInt("hop", cfg.hopSec); p.putInt("hpx", cfg.hopPx); p.putUInt("ctm", cfg.colTime); p.putUInt("cdt", cfg.colDate); p.putUInt("cst", cfg.colScan); p.putInt("ckr", cfg.clkRot);
+  p.putInt("hop", cfg.hopSec); p.putInt("hpx", cfg.hopPx); p.putUInt("ctm", cfg.colTime); p.putUInt("cdt", cfg.colDate); p.putUInt("cst", cfg.colScan); p.putInt("ckr", cfg.clkRot); p.putInt("tgr", cfg.timeGrad); p.putUInt("ctg", cfg.colTimeEnd); p.putBool("cbl", cfg.colonBlink); p.putBool("aps", cfg.apStack); p.putBool("apo", cfg.apOwn); p.putUInt("apc", cfg.colAp);
   p.putBool("gnd", cfg.showGround); p.putBool("logp", cfg.logOnPanel); p.putBool("rdr", cfg.showRadar); p.putBool("route", cfg.needRoute);
   p.putString("osId", cfg.osId); p.putString("osSec", cfg.osSecret); p.putString("aero", cfg.aeroKey);
   p.putString("tz", cfg.tz); p.putString("tzn", cfg.tzName); p.putBool("obd", cfg.obDone);
@@ -3254,6 +3261,20 @@ void drawMicro(int x, int y, const char *str, uint16_t col) {
 }
 
 uint16_t hexC(uint32_t c) { return C((c >> 16) & 255, (c >> 8) & 255, c & 255); }
+static void fwHueRGB(float h, uint8_t &r, uint8_t &g, uint8_t &b) {      // full-strength color for a hue of 0-360
+  h = fmodf(h, 360.0f); if (h < 0) h += 360.0f;
+  float x = h / 60.0f; int i = (int)x; float f = x - i, q = 1.0f - f, R, G, B;
+  switch (i) { case 0: R = 1; G = f; B = 0; break; case 1: R = q; G = 1; B = 0; break; case 2: R = 0; G = 1; B = f; break;
+               case 3: R = 0; G = q; B = 1; break; case 4: R = f; G = 0; B = 1; break; default: R = 1; G = 0; B = q; }
+  r = (uint8_t)(R * 255); g = (uint8_t)(G * 255); b = (uint8_t)(B * 255);
+}
+static float fwRgbHue(uint32_t c) {                                      // hue 0-360 of an 0xRRGGBB color
+  float r = ((c >> 16) & 255) / 255.0f, g = ((c >> 8) & 255) / 255.0f, b = (c & 255) / 255.0f;
+  float mx = max(r, max(g, b)), mn = min(r, min(g, b)), d = mx - mn, h = 0;
+  if (d < 0.001f) return 0;
+  if (mx == r) h = fmodf((g - b) / d, 6.0f); else if (mx == g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+  h *= 60.0f; return h < 0 ? h + 360.0f : h;
+}
 
 void drawBorder() {                                        // frame drawn last, on top of everything; content stays inside it
   int b = cfg.border; if (b <= 0) return;
@@ -4452,18 +4473,19 @@ void drawIdleClock() {
   static const GFXfont *const TFONTS[] = {nullptr, &FWSansBold12, &FWSans12, &FWSansBold9, &FWMonoBold12, &FWSerifBold12};
   int tf = cfg.timeFont; if (tf < 0 || tf > 5) tf = DEF_TIME_FONT;
   if (cp2 && (tf == 1 || tf == 2 || tf == 4 || tf == 5)) tf = 3;   // 2 panels: the 12 point fonts are too big, use the 9 point one
-  const char *worst = cfg.clk24 ? "00:00" : "00:00 MM";     // widest the time can get, so the block never changes size
-  int tw = 12 * (int)strlen(worst), th = 16, tbase = 0;      // width, digit height, baseline offset (blocky font: size 2 = 12 x 16 per character)
+  const int stk = (!cfg.clk24 && cfg.apStack) ? 8 : 0;      // stacked AM/PM: one 6 px letter and a 2 px gap instead of " MM"
+  const char *worst = cfg.clk24 ? "00:00" : (stk ? "00:00" : "00:00 MM");     // widest the time can get, so the block never changes size
+  int tw = 12 * (int)strlen(worst) + stk, th = 16, tbase = 0;      // width, digit height, baseline offset (blocky font: size 2 = 12 x 16 per character)
   for (int pass = 0; pass < 3 && tf != 0; pass++) {
     int16_t fx, fy; uint16_t fw, fh;
     dma->setFont(TFONTS[tf]); dma->setTextSize(1); dma->setTextWrap(false);   // wrap off, or a long string measures as two lines
-    dma->getTextBounds(worst, 0, 0, &fx, &fy, &fw, &fh); tw = (int)fw + 2;
+    dma->getTextBounds(worst, 0, 0, &fx, &fy, &fw, &fh); tw = (int)fw + 2 + stk;
     if (tw <= dma->width() - 2 * cfg.border - radarW - 2) { dma->getTextBounds("0123456789AMP:", 0, 0, &fx, &fy, &fw, &fh); th = (int)fh; tbase = -(int)fy; break; }
     tf = (tf != 3) ? 3 : 0;                                  // too wide for this panel: try the small bold font, then the blocky one
-    if (tf == 0) { tw = 12 * (int)strlen(worst); th = 16; tbase = 0; }
+    if (tf == 0) { tw = 12 * (int)strlen(worst) + stk; th = 16; tbase = 0; }
   }
   dma->setFont(NULL); dma->setTextWrap(true);
-  if (th < 8 || th > 26) { th = 16; tbase = 0; tf = 0; tw = 12 * (int)strlen(worst); }   // a size that cannot be right: use the blocky font
+  if (th < 8 || th > 26) { th = 16; tbase = 0; tf = 0; tw = 12 * (int)strlen(worst) + stk; }   // a size that cannot be right: use the blocky font
   const int sh = th - 16;                                    // the lines under the time move with its height
   const int W0 = ((cfg.idleFly ? 108 : 96) > tw ? (cfg.idleFly ? 108 : 96) : tw) + radarW;
   const int WXW = 44;                                        // weather column (3 or more panels): 16 px icon, chance beside it, high and low under it
@@ -4485,8 +4507,8 @@ void drawIdleClock() {
   String ipStr = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("no wifi");
   char mnTxt[28]; mnClockText(mnTxt, sizeof mnTxt);
   char key[160];
-  snprintf(key, sizeof key, "%s,%d,%d,%d,%d,%s,%s,%lu,%d,%d,%d,%d", mnTxt, bx, by, haveTime ? t.tm_hour : -1, haveTime ? t.tm_min : -1,
-           lastStatus.c_str(), ipStr.c_str(), radarW ? millis() / 250 : (unsigned long)(cfg.idleFly ? flyToday : 0), (wxCol || wxRow) ? wxCode * 2 : -1, wxHi * 7 + wxLo, wxPop, cfg.units);
+  snprintf(key, sizeof key, "%s,%d,%d,%d,%d,%s,%s,%lu,%d,%d,%d,%d,%d", mnTxt, bx, by, haveTime ? t.tm_hour : -1, haveTime ? t.tm_min : -1,
+           lastStatus.c_str(), ipStr.c_str(), radarW ? millis() / 250 : (unsigned long)(cfg.idleFly ? flyToday : 0), (wxCol || wxRow) ? wxCode * 2 : -1, wxHi * 7 + wxLo, wxPop, cfg.units, (cfg.colonBlink && haveTime) ? (t.tm_sec & 1) : 2);
   if (strcmp(key, idleKey) == 0) return;                   // nothing changed: leave the panel alone
   static int idleW = 0, idleH = 0;
   if (idlePx >= 0) dma->fillRect(idlePx, idlePy, (idleW > W ? idleW : W) + 1, (idleH > H ? idleH : H) + 1, 0);   // erase only the old block
@@ -4505,7 +4527,60 @@ void drawIdleClock() {
     if (cfg.clk24) snprintf(buf, sizeof buf, "%02d:%02d", t.tm_hour, t.tm_min);
     else { int h = t.tm_hour % 12; if (h == 0) h = 12; snprintf(buf, sizeof buf, "%d:%02d %s", h, t.tm_min, t.tm_hour >= 12 ? "PM" : "AM"); }
   } else strcpy(buf, "--:--");
-  if (tf != 0) {                                             // smooth font: place the ink at the block's left edge, digits' top at the block's top
+  const bool apSplit = haveTime && !cfg.clk24 && (cfg.apStack || cfg.apOwn);
+  if (haveTime && (cfg.timeGrad || cfg.colonBlink || apSplit)) {   // color effect, blinking colon or split AM/PM: draw the time into a 1-bit canvas, then color each lit pixel
+    char tb[24]; strlcpy(tb, buf, sizeof tb); char apS[4] = "";
+    if (apSplit) { char *sp = strchr(tb, ' '); if (sp) { strlcpy(apS, sp + 1, sizeof apS); *sp = 0; } }
+    int16_t fx = 0, fy = 0; uint16_t fw, fh;
+    if (tf != 0) { dma->setFont(TFONTS[tf]); dma->setTextSize(1); dma->setTextWrap(false); dma->getTextBounds(tb, 0, 0, &fx, &fy, &fw, &fh); dma->setFont(NULL); dma->setTextWrap(true); }
+    else { fw = 12 * (uint16_t)strlen(tb) - 2; fh = 16; }
+    int cw = dma->width() - tx; if (cw < 1) cw = 1; if (cw > 192) cw = 192;
+    int ch = (tf != 0) ? tbase + (int)fy + (int)fh + 3 : 16; if (ch < 16) ch = 16; if (ch > 40) ch = 40;
+    int ex = (int)fw;
+    GFXcanvas1 *cv = new GFXcanvas1(cw, ch);
+    if (cv && cv->getBuffer()) {
+      cv->fillScreen(0); cv->setTextColor(1); cv->setTextWrap(false);
+      if (tf != 0) { cv->setFont(TFONTS[tf]); cv->setTextSize(1); cv->setCursor(-fx, tbase); } else { cv->setFont(NULL); cv->setTextSize(2); cv->setCursor(0, 0); }
+      const char *kc = strchr(tb, ':');
+      if (cfg.colonBlink && (t.tm_sec & 1) && kc) {         // colon off: it keeps its space, so the digits never move
+        char pre[12]; size_t n = kc - tb; if (n > 10) n = 10; memcpy(pre, tb, n); pre[n] = 0; cv->print(pre);
+        int16_t x0 = cv->getCursorX(), y0 = cv->getCursorY(); cv->print(":"); int16_t x1 = cv->getCursorX();
+        cv->fillRect(x0, 0, x1 - x0, ch, 0); cv->setCursor(x1, y0); cv->print(kc + 1);
+      } else cv->print(tb);
+      ex = cv->getCursorX();
+      int iy0 = (tf != 0) ? tbase + fy : 0; if (iy0 < 0) iy0 = 0;
+      uint8_t r0 = (tcol >> 16) & 255, g0 = (tcol >> 8) & 255, b0 = tcol & 255;
+      uint32_t endc = cfg.colTimeEnd; float hue0 = 0;
+      if (cfg.clkRot) { hue0 = fwRgbHue(tcol); uint8_t rr, gg, bb; fwHueRGB(hue0 + 140, rr, gg, bb); endc = ((uint32_t)rr << 16) | ((uint32_t)gg << 8) | bb; }
+      uint8_t r1 = (endc >> 16) & 255, g1 = (endc >> 8) & 255, b1 = endc & 255;
+      uint16_t solid = C(r0, g0, b0);
+      for (int y = 0; y < ch; y++) for (int x = 0; x < cw; x++) {
+        if (!cv->getPixel(x, y)) continue;
+        uint16_t col = solid;
+        if (cfg.timeGrad) {
+          float f = cfg.timeGrad == 2 ? (fh > 1 ? (float)(y - iy0) / (fh - 1) : 0) : (fw > 1 ? (float)x / (fw - 1) : 0);
+          f = f < 0 ? 0 : (f > 1 ? 1 : f);
+          if (cfg.timeGrad == 3) { uint8_t r, g, b; fwHueRGB(hue0 + 300.0f * f, r, g, b); col = C(r, g, b); }
+          else col = C((uint8_t)(r0 + (r1 - r0) * f), (uint8_t)(g0 + (g1 - g0) * f), (uint8_t)(b0 + (b1 - b0) * f));
+        }
+        dma->drawPixel(tx + x, by + y, col);
+      }
+      if (apS[0]) {                                         // AM/PM, drawn straight onto the panel after the time
+        uint16_t apc = hexC(cfg.apOwn ? cfg.colAp : tcol);
+        if (cfg.apStack) {                                  // A or P over M, beside the minutes
+          int yt = by + iy0; dma->setFont(NULL); dma->setTextSize(1); dma->setTextColor(apc);
+          dma->setCursor(tx + ex + 2, yt); dma->print(apS[0]);
+          dma->setCursor(tx + ex + 2, yt + th - 7); dma->print(apS[1]);
+        } else {
+          char sfx[6]; snprintf(sfx, sizeof sfx, " %s", apS);
+          if (tf != 0) { dma->setFont(TFONTS[tf]); dma->setTextSize(1); dma->setTextWrap(false); dma->setCursor(tx + ex, by + tbase); }
+          else { dma->setTextSize(2); dma->setCursor(tx + ex, by); }
+          dma->setTextColor(apc); dma->print(sfx); dma->setFont(NULL); dma->setTextWrap(true);
+        }
+      }
+    }
+    delete cv;
+  } else if (tf != 0) {                                             // smooth font: place the ink at the block's left edge, digits' top at the block's top
     int16_t fx, fy; uint16_t fw, fh;
     dma->setFont(TFONTS[tf]); dma->setTextSize(1); dma->setTextWrap(false);
     dma->getTextBounds(buf, 0, 0, &fx, &fy, &fw, &fh);
@@ -6293,6 +6368,12 @@ void sendSettings(const String &msg) {
   spgFlush(h, fl0, false);
   h += colorFld("Clock time color", "ctm", cfg.colTime);
   h += String("<label>Clock time color changes<select name='ckr'><option value='0'") + (cfg.clkRot == 0 ? " selected" : "") + ">Never (use the color above)</option><option value='1'" + (cfg.clkRot == 1 ? " selected" : "") + ">Every hour, rainbow order (ignores the color above)</option><option value='2'" + (cfg.clkRot == 2 ? " selected" : "") + ">Every hour, random (ignores the color above)</option></select></label>";
+  h += String("<label>Clock time color effect<select name='tgr'><option value='0'") + (cfg.timeGrad == 0 ? " selected" : "") + ">Solid color</option><option value='1'" + (cfg.timeGrad == 1 ? " selected" : "") + ">Fade left to right</option><option value='2'" + (cfg.timeGrad == 2 ? " selected" : "") + ">Fade top to bottom</option><option value='3'" + (cfg.timeGrad == 3 ? " selected" : "") + ">Rainbow</option></select></label>";
+  h += chk("Blinking colon: the colon between hours and minutes blinks once a second (the digits never move)", "cbl", cfg.colonBlink);
+  h += chk("Show AM / PM stacked (A over M) beside the minutes to save width (12-hour clock)", "aps", cfg.apStack);
+  h += chk("Show AM / PM in its own color (12-hour clock)", "apo", cfg.apOwn);
+  h += colorFld("AM / PM color", "apc", cfg.colAp);
+  h += colorFld("Clock time fade end color (when the hourly change is on, a matching color is used)", "ctg", cfg.colTimeEnd);
   spgFlush(h, fl0, false);
   h += colorFld("Clock date color", "cdt", cfg.colDate);
   spgFlush(h, fl0, false);
@@ -6596,6 +6677,8 @@ void saveSettingsFromForm() {
     if (ob != cfg.border || oc != cfg.colBorder) dma->clearScreen(); }   // old frame must not linger
   planeKey[0] = 0; idleKey[0] = 0; idleLast = -1;          // redraw with the new look
   cfg.colTime = hexArg("ctm", cfg.colTime); cfg.colDate = hexArg("cdt", cfg.colDate); cfg.colScan = hexArg("cst", cfg.colScan); if (server.hasArg("ckr")) cfg.clkRot = constrain(server.arg("ckr").toInt(), 0, 2);
+  if (server.hasArg("tgr")) cfg.timeGrad = constrain(server.arg("tgr").toInt(), 0, 3); cfg.colTimeEnd = hexArg("ctg", cfg.colTimeEnd);
+  cfg.colonBlink = server.hasArg("cbl"); cfg.apStack = server.hasArg("aps"); cfg.apOwn = server.hasArg("apo"); cfg.colAp = hexArg("apc", cfg.colAp);
   cfg.showGround = server.hasArg("gnd"); cfg.needRoute = server.hasArg("route"); cfg.logOnPanel = server.hasArg("logp"); cfg.showRadar = server.hasArg("rdr");
   if (server.arg("osId").length()) cfg.osId = server.arg("osId");
   if (server.arg("osSec").length()) cfg.osSecret = server.arg("osSec");
@@ -6869,7 +6952,7 @@ String exportSettings(bool secrets) {
    d["cnp"] = cfg.cntPos;
   d["nen"] = cfg.nightOn; d["nst"] = cfg.nightStart; d["nnd"] = cfg.nightEnd; d["nbr"] = cfg.nightBri;
   d["tfn"] = cfg.timeFont; d["cfn"] = cfg.cityFont; d["cpl"] = cfg.cityPlain; d["ccy"] = cfg.colCity; d["cic"] = cfg.colIcon;
-  d["brw"] = cfg.border; d["brc"] = cfg.colBorder; d["ctm"] = cfg.colTime; d["cdt"] = cfg.colDate; d["cst"] = cfg.colScan; d["ckr"] = cfg.clkRot;
+  d["brw"] = cfg.border; d["brc"] = cfg.colBorder; d["ctm"] = cfg.colTime; d["cdt"] = cfg.colDate; d["cst"] = cfg.colScan; d["ckr"] = cfg.clkRot; d["tgr"] = cfg.timeGrad; d["cbl"] = cfg.colonBlink; d["aps"] = cfg.apStack; d["apo"] = cfg.apOwn; d["apc"] = cfg.colAp; d["ctg"] = cfg.colTimeEnd;
   d["alias"] = cfg.alias; d["fence"] = cfg.fence; d["mina"] = cfg.minAlt; d["maxa"] = cfg.maxAlt; d["minm"] = cfg.minMph; d["maxm"] = cfg.maxMph; d["cat"] = cfg.catMask; d["unt"] = cfg.units; d["svr"] = cfg.showVr; d["wxo"] = cfg.wxOn; d["scy"] = cfg.showCity; d["spg"] = cfg.showProg;
   d["trkl"] = cfg.trkList; d["trkw"] = cfg.trkWinH; d["trkv"] = cfg.trkLiveMin;
   d["spe"] = cfg.spEvery; d["ste"] = cfg.stEvery; d["spl"] = cfg.spLive; d["spd"] = cfg.spDwell; d["spo"] = cfg.spOver; d["spt"] = cfg.spTeams; d["sts"] = cfg.stSyms; d["isr"] = cfg.infoSrc; d["smd"] = cfg.signMode; d["fm"] = cfg.fltMode; d["ffk"] = cfg.focusKind; d["fap"] = cfg.fltAp; d["fct"] = cfg.fltCt; d["ffl"] = cfg.focusList; d["emg"] = cfg.emgAlert; d["tka"] = cfg.trkAlso; d["ave"] = cfg.avEvery; d["avm"] = cfg.avModes; d["avi"] = cfg.avIds;
@@ -6904,7 +6987,7 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   setB("nen", cfg.nightOn); setI("nst", cfg.nightStart, 0, 1439); setI("nnd", cfg.nightEnd, 0, 1439); setI("nbr", cfg.nightBri, 0, 255);
   setI("tfn", cfg.timeFont, 0, 5); setI("cfn", cfg.cityFont, 0, 6); setB("cpl", cfg.cityPlain); setU("ccy", cfg.colCity); setU("cic", cfg.colIcon);
   setI("brw", cfg.border, 0, 3); setU("brc", cfg.colBorder);
-  setU("ctm", cfg.colTime); setU("cdt", cfg.colDate); setU("cst", cfg.colScan); setI("ckr", cfg.clkRot, 0, 2);
+  setU("ctm", cfg.colTime); setU("cdt", cfg.colDate); setU("cst", cfg.colScan); setI("ckr", cfg.clkRot, 0, 2); setI("tgr", cfg.timeGrad, 0, 3); setB("cbl", cfg.colonBlink); setB("aps", cfg.apStack); setB("apo", cfg.apOwn); setU("apc", cfg.colAp); setU("ctg", cfg.colTimeEnd);
   setS("alias", cfg.alias); setS("fence", cfg.fence); setI("mina", cfg.minAlt, 0, 60000); setI("maxa", cfg.maxAlt, 0, 60000); setI("minm", cfg.minMph, 0, 2000); setI("maxm", cfg.maxMph, 0, 2000);
   setI("cat", cfg.catMask, 1, 63); setI("unt", cfg.units, 0, 1); setB("svr", cfg.showVr); setB("wxo", cfg.wxOn); setB("scy", cfg.showCity); setB("spg", cfg.showProg);
   setS("ntp1", cfg.ntp1); setS("ntp2", cfg.ntp2);
