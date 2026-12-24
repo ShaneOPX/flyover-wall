@@ -13,6 +13,7 @@
 // Not for flight planning or any safety use.
 //
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
+// (20261223i) Same firmware as 20261223h; this build only moves the version number so the ESP32 and S3 builds match. Tailscale (experimental) is in the S3 build only.
 // (20261223h) CLOCK COLOR EFFECTS, BLINKING COLON, AM/PM OPTIONS: the idle clock time can fade from the clock color to an end color (left to right or top to bottom) or show a rainbow. Settings: Clock time color effect and Clock time fade end color. Also: a checkbox makes the colon blink once a second (the digits never move), AM/PM can have its own color, and AM/PM can be stacked (A over M) beside the minutes to save width. Works together with the hourly color change.
 // (20261223g) PANEL SIGNAL TIMING: the panel test page (/hwtest) has two advanced options, Clock speed (8, 10, 16 or 20 MHz) and Flip clock phase, saved on the board and applied at start-up. They can fix a color that comes out wrong on part of the sign when one data wire arrives late. Factory values: 10 MHz, phase not flipped. After saving, the display restarts and shows the color bars.
 // (20261223f) ONE-PANEL SETUP: until the setup wizard (or the panel test page) has confirmed your panel count and adapter version, the display drives a single 64 pixel panel, so the first panel in the chain always shows a readable setup screen whether your sign has 1, 2, 3 or more panels. The setup screen has a compact layout for it. Saving the hardware step restarts the display with your real panel count.
@@ -1708,7 +1709,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223h"
+#define FW_VERSION  "20261223i"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"

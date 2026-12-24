@@ -16,6 +16,7 @@
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
 // (20261217l-S3) ESP32-S3 BUILD of 20261217l: S3-DevKitC-1 pin maps for both adapter versions, 16 MB flash layout (two 3 MB program slots, about 9.9 MB for logos), light-sensor pin check for the S3. Same features as the ESP32 build, plus 4-panel and 6-panel signs.
+// (20261223i-S3) TAILSCALE (EXPERIMENTAL, OFF BY DEFAULT): new page /tailscale (linked from System) lets the sign join your Tailscale network with the MicroLink library (MIT license, in the src folder), so you can open the sign's web pages from anywhere. Off until you tick Join my Tailscale network; use your own auth key or the login link; turning it on or off restarts the sign. Set FW_TAILSCALE to 0 near the top to build without it. S3 only: the ESP32 build has no room. Untested on real signs.
 // (20261223h-S3) CLOCK COLOR EFFECTS, BLINKING COLON, AM/PM OPTIONS: the idle clock time can fade from the clock color to an end color (left to right or top to bottom) or show a rainbow. Settings: Clock time color effect and Clock time fade end color. Also: a checkbox makes the colon blink once a second (the digits never move), AM/PM can have its own color, and AM/PM can be stacked (A over M) beside the minutes to save width. Works together with the hourly color change.
 // (20261223g-S3) PANEL SIGNAL TIMING: the panel test page (/hwtest) has two advanced options, Clock speed (8, 10, 16 or 20 MHz) and Flip clock phase, saved on the board and applied at start-up. They can fix a color that comes out wrong on part of the sign when one data wire arrives late. Factory values: 10 MHz, phase not flipped. After saving, the display restarts and shows the color bars.
 // (20261223f-S3) ONE-PANEL SETUP: until the setup wizard (or the panel test page) has confirmed your panel count and adapter version, the display drives a single 64 pixel panel, so the first panel in the chain always shows a readable setup screen whether your sign has 1, 2, 3 or more panels. The setup screen has a compact layout for it. Saving the hardware step restarts the display with your real panel count.
@@ -177,6 +178,10 @@
 #include <esp_system.h>
 #include <esp_freertos_hooks.h>   // idle hooks: how busy each processor core is
 #include <Wire.h>                 // I2C for the optional light sensor
+#define FW_TAILSCALE 1             // 1 = include the experimental Tailscale page (off until you turn it on); 0 = leave it out
+#if FW_TAILSCALE
+#include "src/microlink/microlink.h"
+#endif
 struct RmKeys { bool ok; char id[33]; char auth[44]; uint8_t enc[32]; };   // remote access keys (see "remote access through signhq.app" below)
 // type declared up here: the Arduino IDE puts function prototypes above the first function, and spDrawGame needs it
 struct SpGame {
@@ -1714,7 +1719,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223h-S3"
+#define FW_VERSION  "20261223i-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -6489,6 +6494,9 @@ void sendSystemPage(const String &msg) {
     "button{padding:.5em 1em;font-size:.95em}code{background:#f2f2f2;padding:0 .2em;word-break:break-all}</style></head><body><h2>System</h2><p><small>FlyoverWall firmware v" FW_VERSION "</small></p>");
   if (msg.length()) h += "<p class='ok'><b>" + msg + "</b></p>";
   auto row = [&](const char *label, const String &val) { h += String("<tr><td>") + label + "</td><td>" + val + "</td></tr>"; };
+#if FW_TAILSCALE
+  h += F("<p><a href='/tailscale'>Tailscale (experimental)</a></p>");
+#endif
 
   // ---- program space and memory ----
   int pct = slot ? (int)((uint64_t)sk * 100 / slot) : 0;
@@ -7435,6 +7443,114 @@ static bool rmSnapshot() {
   free(m); rmSnapAt = millis() | 1;
   return ok;
 }
+// ======== Tailscale (EXPERIMENTAL, ESP32-S3 only, off by default) ========
+// The sign can join your Tailscale network (tailnet) so you can open its web pages from anywhere. Uses the MicroLink library
+// (MIT license, src/microlink): a Tailscale-compatible WireGuard client. Settings are on /tailscale and are kept in their own
+// storage area ("ts"). Turning it on or off restarts the sign. Nothing starts unless the checkbox is on.
+#if FW_TAILSCALE
+static microlink_t *tsMl = nullptr;
+static bool tsLoaded = false, tsEn = false, tsRun = false;
+static String tsKey, tsName, tsErr;
+static volatile int tsState = -1;
+static unsigned long tsNextTry = 0;
+static void tsLoad() {
+  if (tsLoaded) return;
+  tsLoaded = true;
+  Preferences p; p.begin("ts", true);
+  tsEn = p.getBool("en", false); tsKey = p.getString("ak", ""); tsName = p.getString("nm", "flyoverwall");
+  p.end();
+  if (!tsName.length()) tsName = "flyoverwall";
+}
+static void tsOnState(microlink_t *, microlink_state_t s, void *) { tsState = (int)s; }
+static const char *tsStateText(int s) {
+  switch (s) {
+    case ML_STATE_IDLE: return "starting";
+    case ML_STATE_WIFI_WAIT: return "waiting for Wi-Fi";
+    case ML_STATE_CONNECTING: return "connecting to Tailscale";
+    case ML_STATE_REGISTERING: return "signing in to Tailscale";
+    case ML_STATE_CONNECTED: return "connected";
+    case ML_STATE_RECONNECTING: return "reconnecting";
+    case ML_STATE_ERROR: return "error";
+    case ML_STATE_AUTH_FAILED: return "the sign-in key was rejected (expired, revoked or not allowed): enter a new key";
+    case ML_STATE_NEEDS_LOGIN: return "waiting for you to approve this sign: open the login link below";
+    default: return "not running";
+  }
+}
+void tsTick() {
+  tsLoad();
+  if (!tsEn || tsRun) return;
+  if (WiFi.status() != WL_CONNECTED || time(nullptr) < 1700000000 || millis() < 60000UL) return;   // let the panels and Wi-Fi settle first
+  if ((long)(millis() - tsNextTry) < 0) return;
+  if (ESP.getMaxAllocHeap() < 70000) { tsErr = "not enough free memory to start (need about 70 KB in one block); trying again in a minute"; tsNextTry = millis() + 60000UL; return; }
+  microlink_config_t c = {};
+  c.auth_key = tsKey.length() ? tsKey.c_str() : nullptr;      // no key: the sign shows a login link instead
+  c.device_name = tsName.c_str();
+  c.enable_derp = true; c.enable_stun = true; c.enable_disco = true;
+  c.max_peers = 8;
+  tsErr = "";
+  tsMl = microlink_init(&c);
+  if (!tsMl) { tsErr = "could not start (low memory?)"; tsNextTry = millis() + 120000UL; return; }
+  microlink_set_state_callback(tsMl, tsOnState, nullptr);
+  if (microlink_start(tsMl) != ESP_OK) { microlink_destroy(tsMl); tsMl = nullptr; tsErr = "could not start the connection"; tsNextTry = millis() + 120000UL; return; }
+  tsRun = true;
+}
+static String tsPage(const String &msg) {
+  tsLoad();
+  String h = F("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font-family:sans-serif;max-width:640px;margin:1em auto;padding:0 1em}"
+    "label{display:block;margin:.8em 0 .2em;font-size:.9em}input[type=text],input[type=password]{width:100%;padding:.5em;font-size:1em;box-sizing:border-box}"
+    "button{padding:.5em 1em;font-size:.95em}.warn{background:#fff4e0;border-left:4px solid #d08000;padding:.5em .8em}.ok{color:#070}.bad{color:#b00}small{color:#666}code{background:#f2f2f2;padding:0 .2em;word-break:break-all}</style></head><body>"
+    "<h2>Tailscale <small>(experimental)</small></h2>");
+  if (msg.length()) h += "<p class='ok'><b>" + msg + "</b></p>";
+  h += F("<p class='warn'><b>Experimental.</b> This lets the sign join your Tailscale network so you can open its pages from your phone or computer away from home. "
+         "It uses extra memory and has had little testing, so leave it off unless you want to try it. If the sign becomes unstable, turn it off here (or reset the settings). "
+         "Turning it on or off restarts the sign.</p>");
+  h += "<h3>Status</h3><p>";
+  if (!tsEn) h += "Off.";
+  else if (!tsRun) h += String("Waiting to start") + (tsErr.length() ? ": <span class='bad'>" + esc(tsErr) + "</span>" : " (it starts a minute after power-up, once Wi-Fi and the clock are ready).");
+  else {
+    h += String("<b>") + tsStateText(tsState) + "</b>";
+    if (tsMl && microlink_is_connected(tsMl)) {
+      char ip[20]; microlink_ip_to_str(microlink_get_vpn_ip(tsMl), ip);
+      h += String("<br>Tailscale address: <code>") + ip + "</code> (open <code>http://" + ip + "/</code> from a device on your tailnet)<br>Peers: " + String(microlink_get_peer_count(tsMl));
+    }
+    if (tsMl && tsState == ML_STATE_NEEDS_LOGIN) {
+      char url[MICROLINK_AUTH_URL_MAX];
+      if (microlink_get_auth_url(tsMl, url, sizeof url) == ESP_OK && url[0]) h += String("<br>Login link: <a href='") + esc(String(url)) + "' target='_blank'>" + esc(String(url)) + "</a>";
+    }
+  }
+  h += String("<br><small>Free memory: ") + fmtBytes(ESP.getFreeHeap()) + ", largest block " + fmtBytes(ESP.getMaxAllocHeap()) + " &middot; <a href='/tailscale'>Refresh</a></small></p>";
+  h += F("<h3>Settings</h3><form method='POST' action='/tailscale'>"
+         "<label><input type='checkbox' name='en' value='1'");
+  if (tsEn) h += " checked";
+  h += F("> Join my Tailscale network</label>"
+         "<label>Name on the tailnet</label><input type='text' name='nm' maxlength='30' value='");
+  h += esc(tsName);
+  h += F("'><label>Tailscale auth key (optional)</label><input type='password' name='ak' autocomplete='off' placeholder='");
+  h += tsKey.length() ? "(saved: leave blank to keep it)" : "tskey-auth-... (or leave blank and use the login link)";
+  h += F("'><p><small>Make a key at login.tailscale.com, Settings, Keys. Type your own key here: never share it or post it anywhere. "
+         "With no key, the sign shows a login link on this page after it starts. The key stays on the sign.</small></p>"
+         "<label><input type='checkbox' name='clr' value='1'> Remove the saved key</label>"
+         "<p><button type='submit'>Save and restart</button></p></form>"
+         "<p><small><a href='/system'>Back to System</a> &middot; Powered by MicroLink (MIT license). Tailscale is a trademark of Tailscale Inc.; FlyoverWall is not affiliated with it.</small></p></body></html>");
+  return h;
+}
+static void tsSave() {
+  String nm = server.arg("nm"); nm.trim(); String clean;
+  for (size_t i = 0; i < nm.length() && clean.length() < 30; i++) { char ch = nm[i]; if (isalnum((unsigned char)ch) || ch == '-') clean += ch; }
+  if (!clean.length()) clean = "flyoverwall";
+  String ak = server.arg("ak"); ak.trim();
+  Preferences p; p.begin("ts", false);
+  p.putBool("en", server.hasArg("en")); p.putString("nm", clean);
+  if (server.hasArg("clr")) p.putString("ak", "");
+  else if (ak.length()) p.putString("ak", ak);
+  p.end();
+  server.send(200, "text/html", "<html><body style='font-family:sans-serif'><p>Saved. The sign is restarting. Come back in about 30 seconds: <a href='/tailscale'>/tailscale</a></p></body></html>");
+  delay(500); ESP.restart();
+}
+#else
+void tsTick() {}
+#endif
+
 void remoteTick() {
   if (!rm.ok) return;
   if (WiFi.status() != WL_CONNECTED || time(nullptr) < 1700000000) return;
@@ -7470,6 +7586,17 @@ void setupRemoteWeb() {
 }
 void setupWeb() {
   setupRemoteWeb();
+#if FW_TAILSCALE
+  server.on("/tailscale", HTTP_GET, []() {
+    if (!checkAuth()) return server.requestAuthentication();
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "text/html", tsPage(""));
+  });
+  server.on("/tailscale", HTTP_POST, []() {
+    if (!checkAuth()) return server.requestAuthentication();
+    tsSave();
+  });
+#endif
   server.on("/settings/export", HTTP_GET, []() {
     if (!checkAuth()) return server.requestAuthentication();
     String fn = "flyoverwall-settings";
@@ -8269,6 +8396,7 @@ void loop() {
     else { planeCount = 0; if (signTracks()) serviceTracks(); }
     if (cfg.signMode == 0) { wxTick(); spTick(); avTick(); } else if (cfg.signMode != 3) infoTick();
     remoteTick();
+    tsTick();
   }
   if (millis() - lastDraw > (mnAllowed() && cfg.mFps < 4 ? 1000UL / cfg.mFps : 250UL)) {
     lastDraw = millis();
