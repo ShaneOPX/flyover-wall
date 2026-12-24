@@ -7,3 +7,9 @@ build/
 secrets.h
 *.env
 .env
+
+# Owner-only setup notes and helper scripts: never publish
+REPO_SETUP_GUIDE*
+*SETUP_GUIDE*
+setup_repo.sh
+*_Setup_*
