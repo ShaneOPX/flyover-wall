@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261225b-S3) BACKGROUND LOOKUPS, A LOG THAT SURVIVES RESTARTS, A WATCHDOG: every online lookup (OpenSky flights, FlightAware and adsbdb routes, tracks, weather, sports, stocks, NOAA aviation, and the SignHQ app link) now runs in its own task on the other processor core, so the panel never stops while the sign waits on the internet. One lock keeps the display and the lookups from changing the same data at once; the lookup task lets go of it while it waits on the network. FIX: the SignHQ app link no longer waits for a body on an empty (204) answer, which could stall the sign for 8 seconds on every poll. New: a log of about 3 KB that survives a restart (why it last restarted, a line a minute, each Wi-Fi drop, every slow lookup) on /log and /log.txt, and a 60-second watchdog that restarts the sign if the main loop stops; the sign also restarts if the lookup task is stuck for 3 minutes. No settings, web pages or app messages changed.
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
@@ -177,6 +178,18 @@
 #include <esp_system.h>
 #include <esp_freertos_hooks.h>   // idle hooks: how busy each processor core is
 #include <Wire.h>                 // I2C for the optional light sensor
+#include <esp_task_wdt.h>
+// ---- background lookups: one lock for the settings and screen data ----
+// The display loop holds the lock while it runs and lets go of it only while it rests; the lookup task holds it while it works
+// and lets go of it while it waits on the network (NetFree). So the display never waits on the internet.
+static SemaphoreHandle_t dataMux = nullptr;
+static volatile uint32_t netBeat = 0;                       // when the lookup task last checked in
+static const char *volatile netWhat = "idle";               // what the lookup task is doing, for the log
+static TaskHandle_t netTaskH = nullptr;
+#define dLock() do { if (dataMux) xSemaphoreTakeRecursive(dataMux, portMAX_DELAY); } while (0)
+#define dUnlock() do { if (dataMux) xSemaphoreGiveRecursive(dataMux); } while (0)
+struct NetFree { NetFree() { dUnlock(); } ~NetFree() { dLock(); } };      // wrap a blocking network call in one of these
+#define NETIO(expr) ([&]() { NetFree nf_; return (expr); }())
 struct RmKeys { bool ok; char id[33]; char auth[44]; uint8_t enc[32]; };   // remote access keys (see "remote access through signhq.app" below)
 // type declared up here: the Arduino IDE puts function prototypes above the first function, and spDrawGame needs it
 struct SpGame {
@@ -1714,7 +1727,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261223h-S3"
+#define FW_VERSION  "20261225b-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2399,6 +2412,7 @@ void saveCfg() {
 #define LOG_LINES 40
 char logBuf[LOG_LINES][110];
 int logHead = 0, logCount = 0;
+static portMUX_TYPE dbgMux = portMUX_INITIALIZER_UNLOCKED;   // dbg() is called from the display loop and the lookup task
 void dbg(const char *fmt, ...) {
   char tmp[240];
   va_list ap; va_start(ap, fmt); vsnprintf(tmp, sizeof tmp, fmt, ap); va_end(ap);
@@ -2409,9 +2423,11 @@ void dbg(const char *fmt, ...) {
     size_t n = nl ? (size_t)(nl - p) : strlen(p);
     if (n > 109) n = 109;
     if (n > 0) {
+      portENTER_CRITICAL(&dbgMux);
       memcpy(logBuf[logHead], p, n); logBuf[logHead][n] = 0;
       logHead = (logHead + 1) % LOG_LINES;
       if (logCount < LOG_LINES) logCount++;
+      portEXIT_CRITICAL(&dbgMux);
     }
     if (!nl) break;
     p = nl + 1;
@@ -2419,6 +2435,87 @@ void dbg(const char *fmt, ...) {
 }
 const char *logLine(int i) {                  // i = 0 is the newest line
   return logBuf[(logHead - 1 - i + 2 * LOG_LINES) % LOG_LINES];
+}
+
+// ---------- lookups let go of the lock while they wait on the network (defined here, after the types, because the Arduino IDE puts prototypes above the first function) ----------
+static int hGET(HTTPClient &h) { NetFree nf; return h.GET(); }
+static int hPOST(HTTPClient &h, const String &b) { NetFree nf; return h.POST(b); }
+static String hStr(HTTPClient &h) { NetFree nf; return h.getString(); }
+static void netDelay(uint32_t ms) { NetFree nf; delay(ms); }
+// ---------- diagnostic log kept in RTC memory: survives a restart, not a power cut ----------
+#define PLOG_SZ 3072
+RTC_NOINIT_ATTR static char rtcLog[PLOG_SZ];
+RTC_NOINIT_ATTR static uint32_t rtcLogLen;
+RTC_NOINIT_ATTR static uint32_t rtcLogMagic;
+static portMUX_TYPE logMux = portMUX_INITIALIZER_UNLOCKED;
+static const char *resetName(esp_reset_reason_t r) {
+  switch (r) {
+    case ESP_RST_POWERON: return "power on";
+    case ESP_RST_SW: return "restart from the sign (software)";
+    case ESP_RST_PANIC: return "crash (panic)";
+    case ESP_RST_INT_WDT: return "interrupt watchdog (the chip was stuck)";
+    case ESP_RST_TASK_WDT: return "watchdog (the sign was stuck)";
+    case ESP_RST_WDT: return "other watchdog";
+    case ESP_RST_BROWNOUT: return "brownout (the power supply sagged)";
+    case ESP_RST_DEEPSLEEP: return "deep sleep";
+    case ESP_RST_EXT: return "reset button";
+    default: return "unknown";
+  }
+}
+static void logAdd(const char *fmt, ...) {
+  char line[176]; int n;
+  time_t t = time(nullptr);
+  if (t > 1700000000) { struct tm tmv; localtime_r(&t, &tmv); n = snprintf(line, sizeof line, "%02d:%02d:%02d ", tmv.tm_hour, tmv.tm_min, tmv.tm_sec); }
+  else n = snprintf(line, sizeof line, "+%lus ", (unsigned long)(millis() / 1000));
+  va_list ap; va_start(ap, fmt); vsnprintf(line + n, sizeof line - n - 2, fmt, ap); va_end(ap);
+  size_t l = strlen(line); line[l++] = '\n'; line[l] = 0;
+  Serial.print(line);
+  portENTER_CRITICAL(&logMux);
+  if (rtcLogMagic != 0x46570A01u || rtcLogLen > PLOG_SZ) { rtcLogMagic = 0x46570A01u; rtcLogLen = 0; }
+  if (rtcLogLen + l > PLOG_SZ) {                     // full: drop the oldest half, at a line break
+    size_t cut = PLOG_SZ / 2; while (cut < rtcLogLen && rtcLog[cut - 1] != '\n') cut++;
+    memmove(rtcLog, rtcLog + cut, rtcLogLen - cut); rtcLogLen -= cut;
+  }
+  memcpy(rtcLog + rtcLogLen, line, l); rtcLogLen += l;
+  portEXIT_CRITICAL(&logMux);
+}
+static String logText() {
+  String o; portENTER_CRITICAL(&logMux);
+  if (rtcLogMagic == 0x46570A01u && rtcLogLen <= PLOG_SZ) { o.reserve(rtcLogLen + 1); for (uint32_t i = 0; i < rtcLogLen; i++) o += rtcLog[i]; }
+  portEXIT_CRITICAL(&logMux);
+  return o;
+}
+static void logBoot() {
+  esp_reset_reason_t r = esp_reset_reason();
+  if (r == ESP_RST_POWERON) { rtcLogMagic = 0x46570A01u; rtcLogLen = 0; }    // after a power cut the old memory is garbage
+  logAdd("---- start, build " FW_VERSION ", last restart: %s, free %u K", resetName(r), (unsigned)(ESP.getFreeHeap() / 1024));
+}
+static void wdtFeed() { esp_task_wdt_reset(); }
+static void wdtStart() {
+  esp_task_wdt_config_t wc = {};
+  wc.timeout_ms = 60000; wc.idle_core_mask = 0;
+#if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0
+  wc.idle_core_mask |= 1;
+#endif
+#if CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1
+  wc.idle_core_mask |= 2;
+#endif
+  wc.trigger_panic = true;
+  if (esp_task_wdt_reconfigure(&wc) != ESP_OK) esp_task_wdt_init(&wc);
+  esp_task_wdt_add(NULL);                            // the main loop must report in at least once a minute
+}
+// one line a minute: the record that shows when memory runs low, the loop stops or the lookup task sticks
+static void logHeartbeat() {
+  static uint32_t at = 0, loops = 0; static int lowCount = 0; loops++;
+  if (millis() - at < 60000UL && at) return; at = millis();
+  uint32_t mx = ESP.getMaxAllocHeap();
+  uint32_t na = netBeat ? (millis() - netBeat) / 1000UL : 0;
+  logAdd("ok up %lum free %uK low %uK block %uK wifi %s rssi %d loops %lu net %lus", (unsigned long)(millis() / 60000UL), (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMinFreeHeap() / 1024), (unsigned)(mx / 1024),
+         WiFi.status() == WL_CONNECTED ? "up" : "DOWN", WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0, (unsigned long)loops, (unsigned long)na);
+  loops = 0;
+  if (na > 30) logAdd("lookup task has been in \"%s\" for %lus", netWhat, (unsigned long)na);
+  if (na > 180) { logAdd("lookup task stuck in \"%s\" for %lus: restarting", netWhat, (unsigned long)na); delay(200); ESP.restart(); }
+  if (mx < 16000) { if (++lowCount >= 3) { logAdd("memory stayed very low for 3 minutes: restarting to recover"); delay(200); ESP.restart(); } } else lowCount = 0;
 }
 
 
@@ -2718,6 +2815,7 @@ float distMiles(float lat1, float lon1, float lat2, float lon2) {
 }
 
 void serviceWeb(unsigned long ms) {                        // wait, but keep the web pages and Wi-Fi updates answering
+  if (netTaskH && xTaskGetCurrentTaskHandle() == netTaskH) { netDelay(ms); return; }   // the lookup task never runs the web server
   unsigned long t0 = millis();
   while (millis() - t0 < ms) { server.handleClient(); ArduinoOTA.handle(); delay(5); }
 }
@@ -2729,7 +2827,7 @@ bool getOpenSkyToken() {
   http.addHeader("Content-Type", "application/x-www-form-urlencoded");
   String body = String("grant_type=client_credentials&client_id=") + urlEncode(cfg.osId) +
                 "&client_secret=" + urlEncode(cfg.osSecret);
-  int code = http.POST(body);
+  int code = hPOST(http, body);
   if (code < 0) {
     char em[100] = ""; client.lastError(em, sizeof em);
     dbg("Token connect FAILED %d (%s) TLS: %s\n", code, HTTPClient::errorToString(code).c_str(), em);
@@ -2740,17 +2838,17 @@ bool getOpenSkyToken() {
     http.end(); client.stop(); serviceWeb(2000);
     if (!http.begin(client, OPENSKY_TOKEN_URL)) return false;
     http.addHeader("Content-Type", "application/x-www-form-urlencoded");
-    code = http.POST(body);
+    code = hPOST(http, body);
     if (code < 0) { client.lastError(em, sizeof em); dbg("  token retry failed %d TLS: %s\n", code, em); }
   }
   lastHttp = code;
   if (code != 200) {
-    String eb = http.getString();
+    String eb = hStr(http);
     dataCount(SVC_OPENSKY, code > 0, strlen(OPENSKY_TOKEN_URL) + body.length() + 40, eb.length());
     dbg("OpenSky token FAILED, HTTP %d  %s\n", code, eb.substring(0, 200).c_str());
     http.end(); return false;
   }
-  String tb = http.getString();
+  String tb = hStr(http);
   dataCount(SVC_OPENSKY, true, strlen(OPENSKY_TOKEN_URL) + body.length() + 40, tb.length());
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, tb);
@@ -2843,16 +2941,16 @@ bool aeroFetch(Info *info) {                  // true = got a usable answer (eve
   if (!http.begin(client, url)) return false;
   http.addHeader("x-apikey", cfg.aeroKey);
   http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   aeroLastCode = code;
   if (code != 200) {
     dataCount(SVC_FLIGHTAWARE, code > 0, url.length() + 60, httpRx(http));
     char em[100] = ""; if (code < 0) client.lastError(em, sizeof em);
     dbg("  AeroAPI %s -> HTTP %d %s | heap %u\n", info->call, code, em, ESP.getFreeHeap());
-    if (code > 0) dbg("  %s\n", http.getString().substring(0, 120).c_str());
+    if (code > 0) dbg("  %s\n", hStr(http).substring(0, 120).c_str());
     http.end(); return false;
   }
-  String body = http.getString();
+  String body = hStr(http);
   http.end();
   dataCount(SVC_FLIGHTAWARE, true, url.length() + 60, body.length());
   dbg("  AeroAPI %s: %d bytes\n", info->call, (int)body.length());
@@ -2898,13 +2996,13 @@ static bool adsbFetch(Info *info, float plat, float plon) {
   String url = String("https://api.adsbdb.com/v0/callsign/") + info->call;
   if (!http.begin(client, url)) return false;
   http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   if (code != 200) {
     dataCount(SVC_OTHER, code > 0, url.length() + 60, httpRx(http));
     dbg("  adsbdb %s -> HTTP %d\n", info->call, code);
     http.end(); return code == 404;
   }
-  String body = http.getString(); http.end();
+  String body = hStr(http); http.end();
   dataCount(SVC_OTHER, true, url.length() + 60, body.length());
   JsonDocument filter;
   JsonObject f = filter["response"]["flightroute"].to<JsonObject>();
@@ -3075,17 +3173,17 @@ void pollOpenSky() {
   if (!http.begin(client, url)) { lastStatus = "begin fail"; return; }
   http.collectHeaders(hdrs, 2);
   http.addHeader("Authorization", String("Bearer ") + osToken);
-  int code = http.GET();
+  int code = hGET(http);
   if (code < 0) {                                        // could not connect: report why, retry once
     char em[100] = ""; client.lastError(em, sizeof em);
     dbg("OpenSky connect FAILED (%d %s) | TLS error: %s | free heap %u, biggest block %u\n",
                   code, HTTPClient::errorToString(code).c_str(), em, ESP.getFreeHeap(), ESP.getMaxAllocHeap());
     dataCount(SVC_OPENSKY, false, 0, 0);
-    http.end(); client.stop(); delay(1500);
+    http.end(); client.stop(); netDelay(1500);
     if (!http.begin(client, url)) { lastStatus = "begin fail"; return; }
     http.collectHeaders(hdrs, 2);
     http.addHeader("Authorization", String("Bearer ") + osToken);
-    code = http.GET();
+    code = hGET(http);
     if (code < 0) { client.lastError(em, sizeof em); dbg("  retry failed (%d) TLS error: %s\n", code, em); }
   }
   lastHttp = code;
@@ -3105,7 +3203,7 @@ void pollOpenSky() {
   }
   JsonDocument doc;
   CountStream cs(http.getStream());
-  DeserializationError err = deserializeJson(doc, cs);
+  DeserializationError err = NETIO(deserializeJson(doc, cs));
   dataCount(SVC_OPENSKY, true, osReq, cs.n);
   http.end();
   if (err) { dbg("OpenSky JSON error: %s\n", err.c_str()); lastStatus = "json fail"; return; }
@@ -3309,9 +3407,9 @@ void wxFetch() {
   WiFiClient client; HTTPClient http; http.setConnectTimeout(4000); http.setTimeout(6000);   // plain HTTP: no secure-connection memory needed
   if (!http.begin(client, url)) return;
   http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   if (code != 200) { dataCount(SVC_OTHER, code > 0, strlen(url) + 60, httpRx(http)); dbg("  Weather -> HTTP %d\n", code); http.end(); return; }
-  String body = http.getString(); http.end();
+  String body = hStr(http); http.end();
   dataCount(SVC_OTHER, true, strlen(url) + 60, body.length());
   JsonDocument filter; JsonObject f = filter["daily"].to<JsonObject>();
   f["weather_code"] = true; f["temperature_2m_max"] = true; f["temperature_2m_min"] = true; f["precipitation_probability_max"] = true;
@@ -3593,7 +3691,9 @@ class SpBuf : public Stream {                              // reads the network 
   SpBuf(Client &cl) : c(cl), i(0), n(0), total(0), lastRx(millis()), eof(false) {}
   bool fill() {
     if (i < n) return true; if (eof) return false;
+    NetFree nf_;                                           // the lock is let go while we wait on the network
     while (true) {
+      if (netTaskH && xTaskGetCurrentTaskHandle() == netTaskH) netBeat = millis() | 1;
       int a = c.available();
       if (a > 0) { n = c.read(b, a > (int)sizeof b ? (int)sizeof b : a); i = 0; if (n > 0) { total += (uint32_t)n; lastRx = millis(); return true; } }
       else if (!c.connected()) { eof = true; return false; }
@@ -3620,7 +3720,7 @@ static bool spEspnOne(int lg, int off) {                   // one ESPN scoreboar
   WiFiClient client; HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(8000); http.useHTTP10(true);   // HTTP/1.0: the reply is never chunked, so it can be read straight through
   if (!http.begin(client, url)) return false;
   http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   if (code != 200) { dataCount(SVC_OTHER, code > 0, strlen(url) + 60, httpRx(http)); dbg("  %s scores -> HTTP %d\n", SP_LG[lg].tag, code); http.end(); return false; }
   SpBuf nb(http.getStream()); int games = spEspnScan(nb, lg);
   dataCount(SVC_OTHER, true, strlen(url) + 60, nb.total); http.end();
@@ -3635,9 +3735,9 @@ static bool spMlbOne(int t) {                              // MLB's own feed: on
   WiFiClient client; HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(8000);
   if (!http.begin(client, url)) return false;
   http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   if (code != 200) { dataCount(SVC_OTHER, code > 0, strlen(url) + 60, httpRx(http)); dbg("  MLB -> HTTP %d\n", code); http.end(); return false; }
-  String body = http.getString(); http.end(); dataCount(SVC_OTHER, true, strlen(url) + 60, body.length());
+  String body = hStr(http); http.end(); dataCount(SVC_OTHER, true, strlen(url) + 60, body.length());
   JsonDocument filter;
   JsonObject g = filter["dates"][0]["games"][0].to<JsonObject>();
   g["gameDate"] = true; g["status"]["abstractGameState"] = true; g["status"]["detailedState"] = true;
@@ -3680,9 +3780,9 @@ static bool spFetchStocks() {
   bool began; if (tls) { sc.setInsecure(); began = http.begin(sc, url); } else began = http.begin(pc, url);
   if (!began) return false;
   http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   if (code != 200) { dataCount(SVC_OTHER, code > 0, strlen(url) + 60, httpRx(http)); dbg("  Stocks -> HTTP %d%s\n", code, tls ? " (secure)" : ""); http.end(); return false; }
-  String body = http.getString(); http.end(); dataCount(SVC_OTHER, true, strlen(url) + 60, body.length());
+  String body = hStr(http); http.end(); dataCount(SVC_OTHER, true, strlen(url) + 60, body.length());
   JsonDocument filter; filter["*"]["close"] = true; filter["*"]["percent_change"] = true; filter["*"]["status"] = true;
   filter["close"] = true; filter["percent_change"] = true; filter["status"] = true; filter["message"] = true;
   JsonDocument doc;
@@ -4006,7 +4106,7 @@ static bool avGet(const char *path, JsonDocument &filter, JsonDocument &doc) {
     bool began; if (tls) { sc.setInsecure(); began = http.begin(sc, url); } else began = http.begin(pc, url);
     if (!began) { snprintf(avMsg, sizeof avMsg, "could not start the request"); return false; }
     http.addHeader("Accept", "application/json");
-    int code = http.GET();
+    int code = hGET(http);
     if ((code == 301 || code == 302 || code == 307 || code == 308) && !tls) { http.end(); avTls = true; dbg("  aviation: switching to a secure connection\n"); continue; }
     if (code != 200 && code != 204) { dataCount(SVC_OTHER, code > 0, strlen(url) + 60, httpRx(http)); snprintf(avMsg, sizeof avMsg, "NOAA answered HTTP %d", code); dbg("  aviation -> HTTP %d\n", code); http.end(); return false; }
     SpBuf nb(http.getStream());
@@ -5045,9 +5145,9 @@ bool aeroTrackStatus(Track &t) {                           // one FlightAware ca
   HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(15000);
   if (!http.begin(client, url)) return false;
   http.addHeader("x-apikey", cfg.aeroKey); http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   if (code != 200) { dataCount(SVC_FLIGHTAWARE, code > 0, url.length() + 60, httpRx(http)); dbg("  Track %s -> HTTP %d\n", t.ident, code); http.end(); return false; }
-  String body = http.getString(); http.end();
+  String body = hStr(http); http.end();
   dataCount(SVC_FLIGHTAWARE, true, url.length() + 60, body.length());
   JsonDocument filter; JsonObject f = filter["flights"][0].to<JsonObject>();
   f["ident_iata"] = true; f["operator_iata"] = true; f["aircraft_type"] = true; f["registration"] = true; f["status"] = true; f["fa_flight_id"] = true; f["cancelled"] = true;
@@ -5094,9 +5194,9 @@ bool aeroTrackPos(Track &t) {                              // one FlightAware ca
   HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(15000);
   if (!http.begin(client, url)) return false;
   http.addHeader("x-apikey", cfg.aeroKey); http.addHeader("Accept", "application/json");
-  int code = http.GET();
+  int code = hGET(http);
   if (code != 200) { dataCount(SVC_FLIGHTAWARE, code > 0, url.length() + 60, httpRx(http)); dbg("  Track %s position -> HTTP %d\n", t.ident, code); http.end(); return false; }
-  String body = http.getString(); http.end();
+  String body = hStr(http); http.end();
   dataCount(SVC_FLIGHTAWARE, true, url.length() + 60, body.length());
   JsonDocument filter; JsonObject f = filter["last_position"].to<JsonObject>();
   f["latitude"] = true; f["longitude"] = true; f["altitude"] = true; f["groundspeed"] = true; f["heading"] = true; f["altitude_change"] = true;
@@ -7374,13 +7474,13 @@ static void rmHandle(const char *m) {
 }
 static int rmHttp(bool post, const String &url, const String &body, String &resp, int &nextSec) {
   WiFiClientSecure c; c.setInsecure();                         // the message itself is encrypted and signed; same TLS setting as the other services
-  HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(8000);
+  HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(8000); http.useHTTP10(true); http.setReuse(false);   // HTTP/1.0: no chunked or kept-alive answer to wait on
   if (!http.begin(c, url)) return -1;
   http.addHeader("Authorization", String("Bearer ") + rm.auth);
   const char *hk[] = {"X-Next"}; http.collectHeaders(hk, 1);
   if (post) http.addHeader("Content-Type", "application/json");
-  int code = post ? http.POST(body) : http.GET();
-  if (code > 0) { resp = http.getString(); nextSec = http.header("X-Next").toInt(); }
+  int code = post ? hPOST(http, body) : hGET(http);
+  if (code > 0) { if (code == 200) resp = hStr(http); nextSec = http.header("X-Next").toInt(); }   // no body to read on a 204
   http.end();
   return code;
 }
@@ -8099,7 +8199,10 @@ void setupWeb() {
   server.on("/log", HTTP_GET, []() {
     if (!checkAuth()) return server.requestAuthentication();
     String h = F("<html><head><meta http-equiv='refresh' content='5'><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='font-family:monospace;font-size:13px'><h3>FlyoverWall log v" FW_VERSION "</h3>");
-    h += usageHtml(); h += "<pre>";
+    h += usageHtml();
+    { String pl = logText(); pl.replace("&", "&amp;"); pl.replace("<", "&lt;"); pl.replace(">", "&gt;");
+      h += F("<h4>Kept across restarts (oldest first; a power cut clears it)</h4><pre>"); h += pl; h += F("</pre><h4>Live log</h4>"); }
+    h += "<pre>";
     for (int i = 0; i < logCount; i++) {
       String l = logLine(i); l.replace("&", "&amp;"); l.replace("<", "&lt;"); l.replace(">", "&gt;");
       h += l; h += "\n";
@@ -8110,6 +8213,7 @@ void setupWeb() {
   server.on("/log.txt", HTTP_GET, []() {                 // download the whole log as a text file
     if (!checkAuth()) return server.requestAuthentication();
     String t = "FlyoverWall log v" FW_VERSION "  (up " + String(millis() / 1000) + " s, newest first)\n";
+    t += "\n---- kept across restarts (oldest first; a power cut clears it) ----\n"; t += logText(); t += "\n---- live log, newest first ----\n";
     for (int i = 0; i < logCount; i++) { t += logLine(i); t += "\n"; }
     server.sendHeader("Content-Disposition", "attachment; filename=flyoverwall-log.txt");
     server.send(200, "text/plain", t);
@@ -8133,7 +8237,7 @@ void setupWeb() {
         drawUpdate("WEB UPDATE", -1);
         Update.begin(UPDATE_SIZE_UNKNOWN);
       } else if (up.status == UPLOAD_FILE_WRITE) {
-        if (!uploadAuthFailed) Update.write(up.buf, up.currentSize);
+        if (!uploadAuthFailed) { wdtFeed(); Update.write(up.buf, up.currentSize); }
       } else if (up.status == UPLOAD_FILE_END) {
         if (!uploadAuthFailed) Update.end(true);
       }
@@ -8146,7 +8250,7 @@ void setupOTA() {
   ArduinoOTA.setHostname(HOSTNAME);
   ArduinoOTA.setPassword(cfg.webPass.c_str());
   ArduinoOTA.onStart([]()  { dataSave(); drawUpdate("UPDATING", 0); });
-  ArduinoOTA.onProgress([](unsigned int p, unsigned int t) { drawUpdate("UPDATING", p * 100 / t); });
+  ArduinoOTA.onProgress([](unsigned int p, unsigned int t) { wdtFeed(); drawUpdate("UPDATING", p * 100 / t); });
   ArduinoOTA.onEnd([]()    { drawUpdate("DONE", 100); });
   ArduinoOTA.onError([](ota_error_t e) { drawUpdate("OTA ERROR", -1); });
   ArduinoOTA.begin();
@@ -8163,8 +8267,29 @@ void startServices() {
   dbg("Wi-Fi up. IP: %s\n", WiFi.localIP().toString().c_str());
 }
 
+// the online lookups, one at a time, in their own task so the display never waits on the internet
+#define NSTEP(name, stmt) do { netWhat = name; netBeat = millis() | 1; uint32_t t_ = millis(); stmt; uint32_t d_ = millis() - t_; \
+  if (d_ > 4000) logAdd("%s took %lu ms", name, (unsigned long)d_); } while (0)
+static void netTask(void *) {
+  dLock();
+  for (;;) {
+    netBeat = millis() | 1; netWhat = "idle";
+    if (servicesStarted) {
+      if (signPlanes()) { NSTEP("flights", serviceFlights()); }      // modes 1 and 3 never look for flights overhead
+      else { planeCount = 0; if (signTracks()) { NSTEP("tracks", serviceTracks()); } }
+      if (cfg.signMode == 0) { NSTEP("weather", wxTick()); NSTEP("sports and stocks", spTick()); NSTEP("aviation weather", avTick()); }
+      else if (cfg.signMode != 3) { NSTEP("info", infoTick()); }
+      NSTEP("SignHQ app link", remoteTick());
+    }
+    netBeat = millis() | 1; netWhat = "idle";
+    dUnlock(); vTaskDelay(pdMS_TO_TICKS(100)); dLock();
+  }
+}
+
 void setup() {
   Serial.begin(115200);
+  dataMux = xSemaphoreCreateRecursiveMutex(); dLock();
+  logBoot();
   delay(300);
   dbg("flyoverwall.com  FlyoverWall screens " FW_VERSION "  (c) 2026 Shane Curd, shaneonthemoon.com  GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall\n");
   loadCfg(); spParseTeams(); spParseSyms(); avParseIds(); rmLoad();
@@ -8230,6 +8355,10 @@ void setup() {
   dbg("Heap after display start: %u (biggest block %u)\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
   { const esp_partition_t *rp = esp_ota_get_running_partition(); dbg("Program space: %u of %u bytes used\n", (unsigned)ESP.getSketchSize(), (unsigned)(rp ? rp->size : 0)); }
 
+  WiFi.onEvent([](arduino_event_id_t e, arduino_event_info_t i) {
+    if (e == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) logAdd("Wi-Fi lost, reason %d", (int)i.wifi_sta_disconnected.reason);
+    else if (e == ARDUINO_EVENT_WIFI_STA_GOT_IP) logAdd("Wi-Fi joined, address %s", WiFi.localIP().toString().c_str());
+  });
   WiFi.mode(WIFI_STA);
   WiFi.setHostname(HOSTNAME);
   WiFi.setSleep(false);                                  // power-save off: steadier connections
@@ -8239,9 +8368,13 @@ void setup() {
   cpuStart();
   startMiner();
   drawStatus();
+  if (xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, &netTaskH, 0) != pdPASS) logAdd("could not start the lookup task");
+  wdtStart();
+  logAdd("setup finished, free %u K, biggest block %u K", (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMaxAllocHeap() / 1024));
 }
 
 void loop() {
+  wdtFeed(); logHeartbeat();
   dataTick();
   if (flipActive && !flipTouched) {                      // new board, adapter version not confirmed: swap maps every 45 s until someone opens the setup pages
     if (WiFi.softAPgetStationNum() > 0 || WiFi.status() == WL_CONNECTED) flipTouched = true;
@@ -8265,10 +8398,7 @@ void loop() {
   if (servicesStarted) {
     ArduinoOTA.handle();
     server.handleClient();
-    if (signPlanes()) serviceFlights();        // modes 1 and 3 never look for flights overhead
-    else { planeCount = 0; if (signTracks()) serviceTracks(); }
-    if (cfg.signMode == 0) { wxTick(); spTick(); avTick(); } else if (cfg.signMode != 3) infoTick();
-    remoteTick();
+    // the online lookups (flights, tracks, weather, sports, aviation, info and the SignHQ app link) run in netTask()
   }
   if (millis() - lastDraw > (mnAllowed() && cfg.mFps < 4 ? 1000UL / cfg.mFps : 250UL)) {
     lastDraw = millis();
@@ -8276,4 +8406,5 @@ void loop() {
     drawStatus();
     if (!splashOn()) drawBorder();
   }
+  dUnlock(); vTaskDelay(pdMS_TO_TICKS(5)); dLock();   // the lookup task works while the display loop rests
 }
