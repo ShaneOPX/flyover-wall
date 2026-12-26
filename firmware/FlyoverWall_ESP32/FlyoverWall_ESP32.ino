@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261226b) SELF-HEALING FOR SECURE CONNECTIONS: after about 5 hours the ESP32-S3 sign could end up with 68 KB free memory, 2 KB short of what the OpenSky token connection needs (log: "SSL - Memory allocation failed"), so flights stopped until a restart. Now, if the token connection fails for lack of memory 4 times in a row over at least 5 minutes (and the sign has been up at least 2 hours), the sign restarts itself once and logs why; a restart gives it its memory back and flights resume. The low-memory hint in the log now says what to do (color depth 3). Includes the flight screen spacing change from 20261226a. Wi-Fi updates (OTA + web) unchanged.
 // (20261226a) FLIGHT SCREEN SPACING WITH CITY NAMES: the airport codes and the plane icon move down 1 pixel (more room under the flight number), and the city names move down 2 pixels (more room under the journey line), so the gaps above the codes, under the codes, under the line and above the aircraft line are 4, 3, 3 and 3 pixels. Only with "Show city names" on; the layout without city names is unchanged. Wi-Fi updates (OTA + web) unchanged.
 // (20261225c) BACKGROUND LOOKUPS, A LOG THAT SURVIVES RESTARTS, A WATCHDOG: every online lookup (OpenSky flights, FlightAware and adsbdb routes, tracks, weather, sports, stocks, NOAA aviation, and the SignHQ app link) now runs in its own task on the other processor core, so the panel never stops while the sign waits on the internet. One lock keeps the display and the lookups from changing the same data at once; the lookup task lets go of it while it waits on the network. FIX: the lookup task now uses a 9 KB stack instead of 20 KB; the secure connection to OpenSky needs about 60 KB of free memory and the larger stack left too little. FIX: the SignHQ app link no longer waits for a body on an empty (204) answer, which could stall the sign for 8 seconds on every poll. New: a log of about 3 KB that survives a restart (why it last restarted, a line a minute, each Wi-Fi drop, every slow lookup) on /log and /log.txt, and a 60-second watchdog that restarts the sign if the main loop stops; the sign also restarts if the lookup task is stuck for 3 minutes. No settings, web pages or app messages changed.
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
@@ -1722,7 +1723,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261226a"
+#define FW_VERSION  "20261226b"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2554,7 +2555,7 @@ bool getOpenSkyToken() {
     dbg("Token connect FAILED %d (%s) TLS: %s\n", code, HTTPClient::errorToString(code).c_str(), em);
     dbg("  heap %u, biggest block %u, RSSI %d, DNS %s\n", ESP.getFreeHeap(), ESP.getMaxAllocHeap(),
         WiFi.RSSI(), WiFi.dnsIP().toString().c_str());
-    if (ESP.getMaxAllocHeap() < 50000) dbg("  Low memory: lower the color depth in Settings (5 on 3 panels)\n");
+    if (ESP.getMaxAllocHeap() < 50000) dbg("  Low memory: set Settings > Color depth to 3 (the default is 4)\n");
     dataCount(SVC_OPENSKY, false, 0, 0);
     http.end(); client.stop(); serviceWeb(2000);
     if (!http.begin(client, OPENSKY_TOKEN_URL)) return false;
@@ -2563,6 +2564,18 @@ bool getOpenSkyToken() {
     if (code < 0) { client.lastError(em, sizeof em); dbg("  token retry failed %d TLS: %s\n", code, em); }
   }
   lastHttp = code;
+  { static uint8_t tlsMemFails = 0; static uint32_t tlsMemSince = 0;      // self-heal: a restart gives back the memory that secure connections need
+    char em2[100] = ""; if (code < 0) client.lastError(em2, sizeof em2);
+    if (code >= 0) tlsMemFails = 0;
+    else if (strstr(em2, "Memory allocation")) {
+      if (!tlsMemFails) tlsMemSince = millis();
+      if (tlsMemFails < 250) tlsMemFails++;
+      if (tlsMemFails >= 4 && millis() - tlsMemSince >= 300000UL && millis() >= 7200000UL) {
+        logAdd("restart: secure connections cannot get memory (free %u, biggest block %u)", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+        delay(300); ESP.restart();
+      }
+    }
+  }
   if (code != 200) {
     String eb = hStr(http);
     dataCount(SVC_OPENSKY, code > 0, strlen(OPENSKY_TOKEN_URL) + body.length() + 40, eb.length());
