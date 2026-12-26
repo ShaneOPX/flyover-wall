@@ -12,7 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
-// (20261225b-S3) BACKGROUND LOOKUPS, A LOG THAT SURVIVES RESTARTS, A WATCHDOG: every online lookup (OpenSky flights, FlightAware and adsbdb routes, tracks, weather, sports, stocks, NOAA aviation, and the SignHQ app link) now runs in its own task on the other processor core, so the panel never stops while the sign waits on the internet. One lock keeps the display and the lookups from changing the same data at once; the lookup task lets go of it while it waits on the network. FIX: the SignHQ app link no longer waits for a body on an empty (204) answer, which could stall the sign for 8 seconds on every poll. New: a log of about 3 KB that survives a restart (why it last restarted, a line a minute, each Wi-Fi drop, every slow lookup) on /log and /log.txt, and a 60-second watchdog that restarts the sign if the main loop stops; the sign also restarts if the lookup task is stuck for 3 minutes. No settings, web pages or app messages changed.
+// (20261225c-S3) BACKGROUND LOOKUPS, A LOG THAT SURVIVES RESTARTS, A WATCHDOG: every online lookup (OpenSky flights, FlightAware and adsbdb routes, tracks, weather, sports, stocks, NOAA aviation, and the SignHQ app link) now runs in its own task on the other processor core, so the panel never stops while the sign waits on the internet. One lock keeps the display and the lookups from changing the same data at once; the lookup task lets go of it while it waits on the network. FIX: the lookup task now uses a 9 KB stack instead of 20 KB; the secure connection to OpenSky needs about 60 KB of free memory and the larger stack left too little. FIX: the SignHQ app link no longer waits for a body on an empty (204) answer, which could stall the sign for 8 seconds on every poll. New: a log of about 3 KB that survives a restart (why it last restarted, a line a minute, each Wi-Fi drop, every slow lookup) on /log and /log.txt, and a 60-second watchdog that restarts the sign if the main loop stops; the sign also restarts if the lookup task is stuck for 3 minutes. No settings, web pages or app messages changed.
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
 #define FW_MINER 1      // S3 only: the optional Bitcoin miner (left out of the ESP32 build)
@@ -1727,7 +1727,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261225b-S3"
+#define FW_VERSION  "20261225c-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2510,8 +2510,8 @@ static void logHeartbeat() {
   if (millis() - at < 60000UL && at) return; at = millis();
   uint32_t mx = ESP.getMaxAllocHeap();
   uint32_t na = netBeat ? (millis() - netBeat) / 1000UL : 0;
-  logAdd("ok up %lum free %uK low %uK block %uK wifi %s rssi %d loops %lu net %lus", (unsigned long)(millis() / 60000UL), (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMinFreeHeap() / 1024), (unsigned)(mx / 1024),
-         WiFi.status() == WL_CONNECTED ? "up" : "DOWN", WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0, (unsigned long)loops, (unsigned long)na);
+  logAdd("ok up %lum free %uK low %uK block %uK wifi %s rssi %d loops %lu net %lus nstack %u", (unsigned long)(millis() / 60000UL), (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMinFreeHeap() / 1024), (unsigned)(mx / 1024),
+         WiFi.status() == WL_CONNECTED ? "up" : "DOWN", WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0, (unsigned long)loops, (unsigned long)na, netTaskH ? (unsigned)uxTaskGetStackHighWaterMark(netTaskH) : 0u);
   loops = 0;
   if (na > 30) logAdd("lookup task has been in \"%s\" for %lus", netWhat, (unsigned long)na);
   if (na > 180) { logAdd("lookup task stuck in \"%s\" for %lus: restarting", netWhat, (unsigned long)na); delay(200); ESP.restart(); }
@@ -8368,7 +8368,7 @@ void setup() {
   cpuStart();
   startMiner();
   drawStatus();
-  if (xTaskCreatePinnedToCore(netTask, "net", 20480, nullptr, 1, &netTaskH, 0) != pdPASS) logAdd("could not start the lookup task");
+  if (xTaskCreatePinnedToCore(netTask, "net", 9216, nullptr, 1, &netTaskH, 0) != pdPASS) logAdd("could not start the lookup task");
   wdtStart();
   logAdd("setup finished, free %u K, biggest block %u K", (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMaxAllocHeap() / 1024));
 }
