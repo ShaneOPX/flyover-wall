@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261226a-S3) FLIGHT SCREEN SPACING WITH CITY NAMES: the airport codes and the plane icon move down 1 pixel (more room under the flight number), and the city names move down 2 pixels (more room under the journey line), so the gaps above the codes, under the codes, under the line and above the aircraft line are 4, 3, 3 and 3 pixels. Only with "Show city names" on; the layout without city names is unchanged. Wi-Fi updates (OTA + web) unchanged.
 // (20261225c-S3) BACKGROUND LOOKUPS, A LOG THAT SURVIVES RESTARTS, A WATCHDOG: every online lookup (OpenSky flights, FlightAware and adsbdb routes, tracks, weather, sports, stocks, NOAA aviation, and the SignHQ app link) now runs in its own task on the other processor core, so the panel never stops while the sign waits on the internet. One lock keeps the display and the lookups from changing the same data at once; the lookup task lets go of it while it waits on the network. FIX: the lookup task now uses a 9 KB stack instead of 20 KB; the secure connection to OpenSky needs about 60 KB of free memory and the larger stack left too little. FIX: the SignHQ app link no longer waits for a body on an empty (204) answer, which could stall the sign for 8 seconds on every poll. New: a log of about 3 KB that survives a restart (why it last restarted, a line a minute, each Wi-Fi drop, every slow lookup) on /log and /log.txt, and a 60-second watchdog that restarts the sign if the main loop stops; the sign also restarts if the lookup task is stuck for 3 minutes. No settings, web pages or app messages changed.
 // (20261217l) COMPILE FIXES (first build compiled with the real Arduino toolchain): the small helpers planeEmg, signPlanes and signTracks sat above the Info, Track, FRule and Airline types, so Arduino's automatic function prototypes named types that did not exist yet; they now come after the types. The airport-pair gap variable gp was declared inside a block but used after it. One setup-wizard checkbox line added text to a conditional without making it a String. The S3 big-sign view gained the color565 function the color helper needs (the S3 build did not compile without it). The factory default for the idle clock time color is now dark red (185, 14, 14, hex B90E0E); signs that already saved a color keep it. Nothing else changed from 20261217k.
 #define FW_BIGSIGNS 1   // S3 only: turns on the 4-panel (256 x 64) and 6-panel (192 x 128) signs
@@ -1727,7 +1728,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261225c-S3"
+#define FW_VERSION  "20261226a-S3"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -5529,6 +5530,7 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
     bool block = (fi == 0);
     int lnX0 = -1, lnX1 = -1, oX = 0, dX = 0;               // journey line ends, and where each code starts
     int16_t bx1 = 0, by1 = 0, bx2 = 0; uint16_t wo = 0, ho = 0, wd = 0, hd = 0;
+    const int cb = cityOn ? 1 : 0;                          // with city names the codes sit 1 pixel lower (room under the flight number)
     int gp = 5;                                             // gap on each side of the plane icon (the fit below may close it to 3)
     if (!block) {
       dma->setTextWrap(false);                              // never push a letter onto the next line
@@ -5558,9 +5560,9 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
     } else {
       dma->setTextColor(cc);                                // (the smooth fonts used to skip this and showed the last color drawn)
       int sx = TX;                                          // left edge shared with the airline line and the bottom lines
-      dma->setCursor(sx - bx1, BASE[fi] - cs);  dma->print(o);   // minus the letter's own left gap so the ink starts at sx
-      drawPlaneIcon(sx + wo + gp, BASE[fi] - 12 - cs, ic);
-      dma->setCursor(sx + wo + gp + 12 + gp - bx2, BASE[fi] - cs); dma->print(d);
+      dma->setCursor(sx - bx1, BASE[fi] - cs + cb);  dma->print(o);   // minus the letter's own left gap so the ink starts at sx
+      drawPlaneIcon(sx + wo + gp, BASE[fi] - 12 - cs + cb, ic);
+      dma->setCursor(sx + wo + gp + 12 + gp - bx2, BASE[fi] - cs + cb); dma->print(d);
       dma->setFont(NULL);
       dma->setTextWrap(true);
       oX = sx; dX = sx + wo + gp + 12 + gp; lnX0 = sx; lnX1 = dX + wd - 1;
@@ -5577,8 +5579,8 @@ void drawPlaneP(Plane &p, int idx, int total, const Track *tk) {
       uint16_t nc = C(150, 150, 150); int rb = dma->width() - cfg.border - 1 - 4; if (lnX1 > rb) rb = lnX1;   // same right end as the journey line
       char nb[17];
       int nmax = ((rb - oX + 1) - 4) / 8; if (nmax > 15) nmax = 15;     // each name gets half the width
-      if (nmax > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, nmax + 1); drawMicro(oX, 41 - cs, nb, nc); }                       // origin: left edge
-      if (nmax > 0 && in->dcity[0]) { strlcpy(nb, in->dcity, nmax + 1); drawMicro(rb - microW(nb) + 1, 41 - cs, nb, nc); }     // destination: right edge
+      if (nmax > 0 && in->ocity[0]) { strlcpy(nb, in->ocity, nmax + 1); drawMicro(oX, 43 - cs, nb, nc); }                       // origin: left edge
+      if (nmax > 0 && in->dcity[0]) { strlcpy(nb, in->dcity, nmax + 1); drawMicro(rb - microW(nb) + 1, 43 - cs, nb, nc); }     // destination: right edge
     }
   }
 
