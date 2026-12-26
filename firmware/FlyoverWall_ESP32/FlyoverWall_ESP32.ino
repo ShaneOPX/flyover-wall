@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261226d) WEB UPDATE CHECKS THE FILE: the updater page (/update) now looks at the first bytes of the uploaded file and refuses it, before anything is written, if it is not a firmware file, is for another chip (ESP32 file on an ESP32-S3 sign or the reverse), or is a full-install file (use the update file over Wi-Fi). After the upload, and before the new firmware is switched on, it also checks that the file carries this board's FlyoverWall marker (so a file from a different sketch, such as another sign's firmware, is thrown away). The sign keeps running its current firmware and shows the reason. Includes 20261226c (memory given back, restart when secure connections cannot get memory, flight screen spacing). Wi-Fi updates (OTA + web) unchanged; the Arduino IDE over-the-air upload is not checked (the IDE only sends what you compiled for the selected board).
 // (20261226c) GIVE THE MEMORY BACK: the background lookup task added in 20261225b costs 9 KB of internal memory that the old single-task firmware did not need, which left the ESP32-S3 about 2 KB short of what the OpenSky token connection needs after some hours (log: "SSL - Memory allocation failed"). Now: the lookup task stack is 7 KB (it used at most 5.4 KB), and the flight-route cache holds 50 flights instead of 100 (about 6 KB; the cache only saves repeat FlightAware lookups for a plane seen again within the day). Together about 8 KB back. The minute line in the log now also shows lstack (free stack of the display task), and a failed secure connection logs the sizes of the biggest free memory blocks. Includes 20261226a (flight screen spacing) and 20261226b (restart when secure connections cannot get memory). Wi-Fi updates (OTA + web) unchanged.
 // (20261226b) SELF-HEALING FOR SECURE CONNECTIONS: after about 5 hours the ESP32-S3 sign could end up with 68 KB free memory, 2 KB short of what the OpenSky token connection needs (log: "SSL - Memory allocation failed"), so flights stopped until a restart. Now, if the token connection fails for lack of memory 4 times in a row over at least 5 minutes (and the sign has been up at least 2 hours), the sign restarts itself once and logs why; a restart gives it its memory back and flights resume. The low-memory hint in the log now says what to do (color depth 3). Includes the flight screen spacing change from 20261226a. Wi-Fi updates (OTA + web) unchanged.
 // (20261226a) FLIGHT SCREEN SPACING WITH CITY NAMES: the airport codes and the plane icon move down 1 pixel (more room under the flight number), and the city names move down 2 pixels (more room under the journey line), so the gaps above the codes, under the codes, under the line and above the aircraft line are 4, 3, 3 and 3 pixels. Only with "Show city names" on; the layout without city names is unchanged. Wi-Fi updates (OTA + web) unchanged.
@@ -1724,7 +1725,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261226c"
+#define FW_VERSION  "20261226d"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2029,6 +2030,15 @@ MatrixPanel_I2S_DMA *dma = nullptr;
 WebServer server(80);
 bool servicesStarted = false;
 bool uploadAuthFailed = false;
+static const char *uploadBad = NULL; static bool uploadStarted = false;   // web update: reason the file was refused, and whether writing has begun
+static const char *fwCheck(const uint8_t *b, size_t n);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+#define FW_ID_TAG "FWID:FlyoverWall:S3"
+#else
+#define FW_ID_TAG "FWID:FlyoverWall:ESP32"
+#endif
+static const char fwIdTag[] __attribute__((used)) = FW_ID_TAG;                 // marker inside every FlyoverWall build; the web updater looks for it in the uploaded file
+static bool uploadTagFound = false; static uint8_t uploadCarry[24]; static size_t uploadCarryN = 0;   // marker search state (the marker can straddle two chunks)
 unsigned long lastDraw = 0;
 
 
@@ -5655,6 +5665,7 @@ button{padding:.6em 1.2em;font-size:1em}</style></head><body>
 </form>
 <form method="POST" action="/restart" onsubmit="return confirm('Reboot the board now? Settings are kept. It is back in about 20 seconds.')"><p><button type="submit">Reboot board</button></p></form>
 <p><a href="/settings">Settings</a> &middot; <a href="/logos">Logos</a> &middot; <a href="/airlines">Airlines</a> &middot; <a href="/log">View log</a> &middot; <a href="/log.txt">Download log</a></p>
+<p>Use the file for this board: <b>_ESP32S3_update.bin</b> on an ESP32-S3, <b>_ESP32_update.bin</b> on a plain ESP32. The sign checks the file and refuses the wrong one.</p>
 <p>The new firmware must include this updater too.</p>
 )HTML" FW_FOOT R"HTML(</body></html>
 )HTML";
@@ -7754,7 +7765,9 @@ void setupWeb() {
   });
   server.on("/update", HTTP_POST,
     []() {
-      if (!checkAuth() || uploadAuthFailed || Update.hasError()) {
+      if (!checkAuth() || uploadAuthFailed) { server.send(500, "text/plain", "Update FAILED"); return; }
+      if (uploadBad) { server.send(400, "text/plain", String("Update REFUSED. ") + uploadBad + "\nNothing was changed; the sign keeps running its current firmware."); return; }
+      if (Update.hasError() || !uploadStarted) {
         server.send(500, "text/plain", "Update FAILED");
         return;
       }
@@ -7766,17 +7779,58 @@ void setupWeb() {
     []() {
       HTTPUpload &up = server.upload();
       if (up.status == UPLOAD_FILE_START) {
-        uploadAuthFailed = !checkAuth();
+        uploadAuthFailed = !checkAuth(); uploadBad = NULL; uploadStarted = false; uploadTagFound = false; uploadCarryN = 0;
         if (uploadAuthFailed) return;
-        drawUpdate("WEB UPDATE", -1);
-        Update.begin(UPDATE_SIZE_UNKNOWN);
       } else if (up.status == UPLOAD_FILE_WRITE) {
-        if (!uploadAuthFailed) { wdtFeed(); Update.write(up.buf, up.currentSize); }
+        if (uploadAuthFailed) return;
+        if (!uploadStarted && !uploadBad) {                    // first chunk: look at the file before anything is written
+          uploadBad = fwCheck(up.buf, up.currentSize);
+          if (uploadBad) dbg("Web update refused: %s\n", uploadBad);
+          else { drawUpdate("WEB UPDATE", -1); Update.begin(UPDATE_SIZE_UNKNOWN); uploadStarted = true; }
+        }
+        if (uploadStarted) {
+          wdtFeed(); Update.write(up.buf, up.currentSize);
+          if (!uploadTagFound) {                               // look for the FlyoverWall marker for this board in the whole file
+            const size_t L = sizeof(fwIdTag) - 1, K = L - 1; uint8_t bt[2 * sizeof uploadCarry];
+            size_t take = up.currentSize < K ? up.currentSize : K;
+            memcpy(bt, uploadCarry, uploadCarryN); memcpy(bt + uploadCarryN, up.buf, take);
+            if (memmem(bt, uploadCarryN + take, fwIdTag, L) || memmem(up.buf, up.currentSize, fwIdTag, L)) uploadTagFound = true;
+            else if (up.currentSize >= K) { memcpy(uploadCarry, up.buf + up.currentSize - K, K); uploadCarryN = K; }
+            else { size_t tot = uploadCarryN + up.currentSize, keep = tot < K ? tot : K; uint8_t t2[2 * sizeof uploadCarry]; memcpy(t2, uploadCarry, uploadCarryN); memcpy(t2 + uploadCarryN, up.buf, up.currentSize); memcpy(uploadCarry, t2 + tot - keep, keep); uploadCarryN = keep; }
+          }
+        }
       } else if (up.status == UPLOAD_FILE_END) {
-        if (!uploadAuthFailed) Update.end(true);
+        if (!uploadAuthFailed && uploadStarted) {
+          if (uploadTagFound) Update.end(true);
+          else {                                               // not a FlyoverWall build for this board: throw the upload away, the running firmware is untouched
+            Update.abort();
+            uploadBad = "This file is not a FlyoverWall firmware for this board (the FlyoverWall marker is missing). Builds older than 20261226d have no marker: for those use the Arduino IDE or a cable.";
+            dbg("Web update refused: %s\n", uploadBad); drawStatus();
+          }
+        }
       }
     });
   server.begin();
+}
+
+// ---------- web update: check the uploaded file before writing anything ----------
+static const char *fwCheck(const uint8_t *b, size_t n) {          // returns NULL when the file looks right, else the reason
+  static char why[160];
+  if (n >= 4 && b[0] == 0xFF && b[1] == 0xFF) return "This looks like a full-install file. Over Wi-Fi use the file ending in _update.bin (full-install files are for a cable or the first flash).";
+  if (n < 40 || b[0] != 0xE9) return "This is not an ESP32 firmware file (it must be a compiled .bin from the release or the Arduino IDE).";
+  unsigned chip = b[12] | (b[13] << 8);
+#ifdef CONFIG_IDF_TARGET_ESP32S3
+  const unsigned mine = 9; const char *mn = "ESP32-S3", *hint = "ESP32S3_update.bin";
+#else
+  const unsigned mine = 0; const char *mn = "ESP32", *hint = "ESP32_update.bin";
+#endif
+  if (chip != mine) {
+    const char *fn = chip == 0 ? "ESP32" : chip == 9 ? "ESP32-S3" : chip == 2 ? "ESP32-S2" : chip == 5 ? "ESP32-C3" : "another chip";
+    snprintf(why, sizeof why, "Wrong board: this file is for the %s, and this sign is an %s. Use the file ending in %s.", fn, mn, hint);
+    return why;
+  }
+  if (!(b[32] == 0x32 && b[33] == 0x54 && b[34] == 0xCD && b[35] == 0xAB)) return "This looks like a full-install file. Over Wi-Fi use the file ending in _update.bin (full-install files are for a cable or the first flash).";
+  return NULL;
 }
 
 // ---------- Arduino IDE OTA ----------
