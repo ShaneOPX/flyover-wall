@@ -12,6 +12,8 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261227c-S3) SYSTEM PAGE ORDER: Status and memory first, then Firmware update, Backup and restore, Log and restart, API keys, and last Password, Terms and About.
+// (20261227b-S3) WEB PAGES REORGANIZED: Home is now a short start page (links to every page, plus a note about the free SignHQ iPhone app, which is free at home and has a paid subscription for remote access). The firmware update form, the settings backup and restore, the logo backup and restore, the restart button, and links to the log, password, Terms and About pages are now all in one place, the System page. The menu bar is shorter (Home, Settings, Location, Filters, Airlines, Logos, Tracking, System, SignHQ), and /update opens System. The sentence 'The new firmware must include this updater too' is gone. Wi-Fi updates (OTA + web) unchanged.
 // (20261227a-S3) RESTART BUG FIX: the minute log line compared the time with the moment the lookup task last checked in. When the lookup task checked in a few milliseconds after the main loop read the clock, the difference went negative and wrapped to 4294967 seconds, and the stuck-task check then restarted the sign for nothing (seen after about 160 minutes of normal running with plenty of free memory). The difference is now read safely and never goes below zero. Wi-Fi updates (OTA + web) unchanged.
 // (20261226d-S3) WEB UPDATE CHECKS THE FILE: the updater page (/update) now looks at the first bytes of the uploaded file and refuses it, before anything is written, if it is not a firmware file, is for another chip (ESP32 file on an ESP32-S3 sign or the reverse), or is a full-install file (use the update file over Wi-Fi). After the upload, and before the new firmware is switched on, it also checks that the file carries this board's FlyoverWall marker (so a file from a different sketch, such as another sign's firmware, is thrown away). The sign keeps running its current firmware and shows the reason. Includes 20261226c (memory given back, restart when secure connections cannot get memory, flight screen spacing). Wi-Fi updates (OTA + web) unchanged; the Arduino IDE over-the-air upload is not checked (the IDE only sends what you compiled for the selected board).
 // (20261226c-S3) GIVE THE MEMORY BACK: the background lookup task added in 20261225b costs 9 KB of internal memory that the old single-task firmware did not need, which left the ESP32-S3 about 2 KB short of what the OpenSky token connection needs after some hours (log: "SSL - Memory allocation failed"). Now: the lookup task stack is 7 KB (it used at most 5.4 KB), and the flight-route cache holds 50 flights instead of 100 (about 6 KB; the cache only saves repeat FlightAware lookups for a plane seen again within the day). Together about 8 KB back. The minute line in the log now also shows lstack (free stack of the display task), and a failed secure connection logs the sizes of the biggest free memory blocks. Includes 20261226a (flight screen spacing) and 20261226b (restart when secure connections cannot get memory). Wi-Fi updates (OTA + web) unchanged.
@@ -1732,7 +1734,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261227a"
+#define FW_VERSION  "20261227c"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -6081,20 +6083,15 @@ void drawUpdate(const char *msg, int pct) {
 // ---------- web updater ----------
 static const char PAGE[] PROGMEM = R"HTML(
 <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FlyoverWall updater</title>
-<style>body{font-family:sans-serif;max-width:480px;margin:2em auto;padding:0 1em}
-button{padding:.6em 1.2em;font-size:1em}</style></head><body>
-<h2>FlyoverWall firmware update</h2>
+<title>FlyoverWall</title>
+<style>body{font-family:sans-serif;max-width:560px;margin:1.5em auto;padding:0 1em}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:.5em;margin:1em 0}.g a{display:block;background:#eef3f8;border-radius:6px;padding:.8em;text-decoration:none;color:#123a5c;font-weight:bold}
+.ad{background:#123a5c;color:#fff;border-radius:8px;padding:1em;margin:1.4em 0}.ad a.b{display:inline-block;background:#e07000;color:#fff;padding:.5em 1em;border-radius:5px;text-decoration:none;font-weight:bold;margin-top:.5em}</style></head><body>
+<h2>FlyoverWall</h2>
 <p>Version: )HTML" FW_VERSION R"HTML(</p>
-<form method="POST" action="/update" enctype="multipart/form-data">
-<p>Choose a compiled <b>.bin</b> file<br>(Arduino IDE: Sketch &gt; Export Compiled Binary).</p>
-<input type="file" name="firmware" accept=".bin" required>
-<p><button type="submit">Upload &amp; reboot</button></p>
-</form>
-<form method="POST" action="/restart" onsubmit="return confirm('Reboot the board now? Settings are kept. It is back in about 20 seconds.')"><p><button type="submit">Reboot board</button></p></form>
-<p><a href="/settings">Settings</a> &middot; <a href="/logos">Logos</a> &middot; <a href="/airlines">Airlines</a> &middot; <a href="/log">View log</a> &middot; <a href="/log.txt">Download log</a></p>
-<p>Use the file for this board: <b>_ESP32S3_update.bin</b> on an ESP32-S3, <b>_ESP32_update.bin</b> on a plain ESP32. The sign checks the file and refuses the wrong one.</p>
-<p>The new firmware must include this updater too.</p>
+<p>Your sign is running. Pick a page:</p>
+<div class="g"><a href="/settings">Settings<br><small>Display, colors, Wi-Fi</small></a><a href="/location">Location<br><small>Where the sign looks</small></a><a href="/filters">Filters<br><small>Which flights show</small></a><a href="/airlines">Airlines<br><small>Names and colors</small></a><a href="/logos">Logos<br><small>Airline logos</small></a><a href="/track">Tracking<br><small>Follow a flight</small></a><a href="/system">System<br><small>Firmware update, backup, log, password, keys</small></a></div>
+<div class="ad"><b>Run your sign from your iPhone with SignHQ</b><br>Find your sign on your Wi-Fi, set it up and change its settings from the app. It is free to use at home. A paid subscription adds remote access, so you can manage your sign when you are away from your home Wi-Fi.<br><a class="b" href="https://signhq.app" target="_blank">Get SignHQ at signhq.app</a></div>
 )HTML" FW_FOOT R"HTML(</body></html>
 )HTML";
 
@@ -6103,8 +6100,8 @@ static const char NAV_HTML[] PROGMEM =
   "<style>#fwnav{position:sticky;top:0;z-index:9999;background:#123a5c;margin:0 0 1em;padding:.3em .3em;display:flex;flex-wrap:wrap;gap:.15em;font:13px sans-serif}"
   "#fwnav a{color:#fff;text-decoration:none;padding:.35em .5em;border-radius:4px;flex:1 1 auto;text-align:center}#fwnav a:hover,#fwnav a.on{background:#2a5a86}#fwnav a.h{background:#e07000;font-weight:bold}</style>"
   "<div id='fwnav'><a class='h' href='/'>Home</a><a href='/settings'>Settings</a><a href='/location'>Location</a><a href='/filters'>Filters</a><a href='/airlines'>Airlines</a>"
-  "<a href='/logos'>Logos</a><a href='/track'>Tracking</a><a href='/terms'>Terms</a><a href='/password'>Password</a><a href='/system'>System</a><a href='/log'>Log</a><a href='/about'>About</a><a href='https://flyoverwall.com' target='_blank'>flyoverwall.com</a></div>"
-  "<script>var fwl=document.querySelectorAll('#fwnav a');for(var fwi=0;fwi<fwl.length;fwi++){if(fwl[fwi].pathname==location.pathname&&fwi>0)fwl[fwi].className='on';}</script>";
+  "<a href='/logos'>Logos</a><a href='/track'>Tracking</a><a href='/system'>System</a><a href='https://signhq.app' target='_blank'>SignHQ</a></div>"
+  "<script>var fwl=document.querySelectorAll('#fwnav a');var fwp=location.pathname;if(['/log','/password','/terms','/about','/hwtest','/update'].indexOf(fwp)>=0)fwp='/system';for(var fwi=0;fwi<fwl.length;fwi++){if(fwl[fwi].pathname==fwp&&fwi>0)fwl[fwi].className='on';}</script>";
 void sendNavPage(const char *page) {                       // sends a whole page with the menu bar added right after its <body> tag
   const char *b = strstr(page, "<body");
   const char *e = b ? strchr(b, '>') : nullptr;
@@ -6235,7 +6232,7 @@ void sendSettings(const String &msg) {
     "input[type=text],input[type=number],input[type=password],input[type=time]{width:100%;padding:.5em;font-size:1em;box-sizing:border-box}"
     "label.c{margin:.5em 0}h3{margin-top:1.4em;border-bottom:1px solid #ccc}button{padding:.7em 1.4em;font-size:1em;margin-top:1em}"
     ".ok{color:#070}small{color:#666}.sec{display:none}body.t1 .sec.t1,body.t2 .sec.t2,body.t3 .sec.t3,body.t4 .sec.t4,body.t5 .sec.t5{display:block}body:not(.sa) .adv{display:none!important}#tb{position:sticky;top:2.6em;z-index:50;background:#fff;padding:.4em 0;display:flex;flex-wrap:wrap;gap:.3em;border-bottom:1px solid #ccc}#tb button{margin:0;padding:.5em .8em;font-size:.95em;border:1px solid #9ab;border-radius:6px;background:#eef3f8}#tb button.on{background:#123a5c;color:#fff}.sv{position:sticky;bottom:0;background:#fff;border-top:1px solid #ccc;padding:.4em 0;z-index:40}.sv button{margin:0;background:#06c;color:#fff;border:0;border-radius:6px}.help{background:#f3f7fb;border-left:3px solid #2a5a86;padding:.4em .7em;margin:.6em 0;font-size:.9em}h4{margin:1.1em 0 .2em}</style><noscript><style>.sec,.adv{display:block!important}</style></noscript></head><body class='t1'><h2>FlyoverWall settings</h2><p><small>v" FW_VERSION
-    " &middot; <a href='/'>Updater</a> &middot; <a href='/log'>Log</a></small></p>");
+    " &middot; <a href='/system'>System</a> &middot; <a href='/log'>Log</a></small></p>");
   if (msg.length()) h += "<p class='ok'><b>" + msg + "</b></p>";
   spgFlush(h, fl0, false);
   h += F("<form method='GET' action='/setup'><input type='hidden' name='s' value='1'><button type='submit' style='background:#06c;color:#fff;border:0;border-radius:6px;margin-top:0'>Redo Setup Wizard</button></form>");
@@ -6539,14 +6536,8 @@ void sendSettings(const String &msg) {
   h += F("</div><div class='sv'><button type='submit'>Save all changes</button> <small>Saves every tab at once.</small></div></form>");
   spgFlush(h, fl0, false);
   h += F("<div class='sec t5'>");
-  h += F(R"HTML(<h3>Restart the board</h3>
-<form method='POST' action='/restart' onsubmit="return confirm('Restart the board now? Settings are kept.')"><button type='submit'>Restart board</button></form>
-<h3>Save and restore settings</h3>
-<p><a href='/settings/export'>Download settings file</a> (without passwords and keys)<br>
-<a href='/settings/export?secrets=1'>Download settings file with passwords and keys</a> <small>keep that one private</small></p>
-<p>Restore from a settings file: <input type=file accept='.json' id=rf> <button type=button onclick=rs()>Restore</button> <span id=rm></span></p>
-<script>async function rs(){const f=document.getElementById('rf').files[0],m=document.getElementById('rm');if(!f){m.textContent='choose a file first';return}
-const r=await fetch('/settings/import',{method:'POST',body:await f.text()});m.textContent=await r.text();if(r.ok)setTimeout(()=>location.reload(),1500)}</script><script>(function(){var H={1:'Start: where the sign is, and what it shows (planes, an information board, or both).',2:'Planes: which aircraft appear and how each one is drawn.',3:'Display: units, brightness, screensaver, fonts, colors and the optional light sensor.',4:'Screens: optional sports, stock and airport weather screens, and how often they appear.',5:'Network and keys: your Wi-Fi, account keys, restart and backup. Terms for each service are on the Terms page.'};
+  h += F(R"HTML(<h3>Restart, backup and restore</h3>
+<p>These are on the <a href='/system#backup'>System</a> page now.</p><script>(function(){var H={1:'Start: where the sign is, and what it shows (planes, an information board, or both).',2:'Planes: which aircraft appear and how each one is drawn.',3:'Display: units, brightness, screensaver, fonts, colors and the optional light sensor.',4:'Screens: optional sports, stock and airport weather screens, and how often they appear.',5:'Network and keys: your Wi-Fi and account keys. Restart, backup and firmware update are on the System page. Terms for each service are on the Terms page.'};
 function g(k){try{return sessionStorage.getItem(k)}catch(e){return null}}function p(k,v){try{sessionStorage.setItem(k,v)}catch(e){}}
 var b=document.body,bs=document.querySelectorAll('#tb button'),sa=document.getElementById('sa');
 function show(t){b.className=b.className.replace(/\bt\d\b/g,'').trim()+' t'+t;for(var i=0;i<bs.length;i++)bs[i].className=bs[i].getAttribute('data-t')==t?'on':'';document.getElementById('hp').textContent=H[t];p('fwt',t);}
@@ -6623,10 +6614,11 @@ void sendSystemPage(const String &msg) {
   if (msg.length()) h += "<p class='ok'><b>" + msg + "</b></p>";
   auto row = [&](const char *label, const String &val) { h += String("<tr><td>") + label + "</td><td>" + val + "</td></tr>"; };
 
-  // ---- program space and memory ----
+  // ---- start of the page: where everything lives ----
+  h += F("<p style='background:#eef3f8;padding:.6em;border-radius:6px'>Jump to: <a href='#status'>Status and memory</a> &middot; <a href='#data'>Wi-Fi data use</a> &middot; <a href='#firmware'>Firmware update</a> &middot; <a href='#backup'>Backup and restore</a> &middot; <a href='#maint'>Log, restart</a> &middot; <a href='#keys'>API keys</a> &middot; <a href='#acct'>Password, Terms, About</a></p>");
   int pct = slot ? (int)((uint64_t)sk * 100 / slot) : 0;
   bool tight = pct >= 85, lowMem = minHeap < 40000 || bigBlk < 50000;
-  h += F("<h3>Program space and memory</h3><table>");
+  h += F("<h3 id='status'>Status and memory</h3><table>");
   h += String("<tr><td>Program space used</td><td><b>") + fmtBytes(sk) + "</b> of " + fmtBytes(slot) + " (" + String(pct) + "%)"
        "<div class='bar" + String(tight ? " w" : "") + "'><div style='width:" + String(pct > 100 ? 100 : pct) + "%'></div></div>"
        "Room left for new code: <b>" + (slot > sk ? fmtBytes(slot - sk) : String("none")) + "</b>"
@@ -6691,6 +6683,29 @@ void sendSystemPage(const String &msg) {
   h += F("<p><small>This is the board's own estimate. Data from OpenSky and FlightAware is counted exactly; request headers and the secure-connection handshake (about 5 KB each time) are estimated, so expect the real figure to be within a few percent. Your router's device list shows the exact total. The board's own web pages, Wi-Fi updates and the clock sync are not counted.</small></p>"
          "<form method='POST' action='/system/data/reset' onsubmit=\"return confirm('Reset all data counters to zero?')\"><button type='submit'>Reset the counters</button></form>");
 
+  h += F("<h3 id='firmware'>Firmware update</h3><p>Running version: <b>" FW_VERSION "</b></p>"
+         "<form method='POST' action='/update' enctype='multipart/form-data'>"
+         "<p>Choose the file for this board and press Upload. Use <b>_ESP32S3_update.bin</b> on an ESP32-S3 sign and <b>_ESP32_update.bin</b> on a plain ESP32. The sign checks the file and refuses the wrong one, and keeps running as it is.</p>"
+         "<input type='file' name='firmware' accept='.bin' required> <button type='submit'>Upload &amp; reboot</button></form>"
+         "<p><small>Get the newest files at github.com/ShaneOPX/flyover-wall/releases. Arduino IDE users: Sketch &gt; Export Compiled Binary.</small></p>");
+  h += F(R"HTML(<h3 id='backup'>Backup and restore</h3>
+<p><b>Settings</b><br><a href='/settings/export'>Download settings file</a> (without passwords and keys)<br>
+<a href='/settings/export?secrets=1'>Download settings file with passwords and keys</a> <small>keep that one private</small></p>
+<p>Restore settings from a file: <input type=file accept='.json' id=rf> <button type=button onclick=rs()>Restore</button> <span id=rm></span></p>
+<p><b>Airline logos</b><br><button type=button onclick=lbk()>Download a backup of all logos</button></p>
+<p>Restore logos from a backup file: <input type=file accept='.bin' onchange=lrs(this)> <span id=lm></span></p>
+<p><small>The logo backup is one file with every logo exactly as saved. Restoring puts them back on the board, replacing any with the same code.</small></p>
+<script>async function rs(){const f=document.getElementById('rf').files[0],m=document.getElementById('rm');if(!f){m.textContent='choose a file first';return}
+const r=await fetch('/settings/import',{method:'POST',body:await f.text()});m.textContent=await r.text();if(r.ok)setTimeout(()=>location.reload(),1500)}
+async function lbk(){const m=document.getElementById('lm');m.textContent='working...';const r=await fetch('/logos/all');if(!r.ok){m.textContent='no logos stored';return}const b=await r.arrayBuffer();if(b.byteLength<4616){m.textContent='no logos stored';return}
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b],{type:'application/octet-stream'}));a.download='flyoverwall-logos-backup-'+new Date().toISOString().slice(0,10)+'.bin';a.click();m.textContent=Math.floor(b.byteLength/4616)+' logos backed up'}
+async function lrs(inp){const f=inp.files[0];if(!f)return;const m=document.getElementById('lm');m.textContent='';const b=new Uint8Array(await f.arrayBuffer());let n=0,bad=0;
+for(let o=0;o+4616<=b.length;o+=4616){let code='';for(let i=0;i<8&&b[o+i];i++)code+=String.fromCharCode(b[o+i]);
+const fd=new FormData();fd.append('f',new Blob([b.slice(o+8,o+4616)]),code+'.bin');
+const r=await fetch('/logos/upload',{method:'POST',body:fd});if(r.ok)n++;else bad++;m.textContent=n+' restored'+(bad?', '+bad+' failed':'')+'...'}
+m.textContent=n+' restored'+(bad?', '+bad+' failed':'')+'.'}</script>)HTML");
+  h += F("<h3 id='maint'>Log and restart</h3><p><a href='/log'>View log</a> &middot; <a href='/log.txt'>Download log</a></p>"
+         "<form method='POST' action='/restart' onsubmit=\"return confirm('Restart the board now? Settings are kept. It is back in about 20 seconds.')\"><button type='submit'>Restart board</button></form>");
   // ---- keys and tokens ----
   h += F("<h3 id='keys'>API keys and tokens</h3><p><small>Hidden until you press Show. Anyone who can sign in to this page can read them, and pages on your home network are not encrypted, so press Show only on a network you trust. Keys are never written to the log.</small></p>"
          "<table><tr><th>Service</th><th>Item</th><th>Value</th><th></th></tr>");
@@ -6720,6 +6735,7 @@ async function showKey(id,b){var sp=document.getElementById('k_'+id);
 if(b.dataset.on==='1'){sp.textContent=sp.dataset.m;b.textContent='Show';b.dataset.on='0';return}
 if(!fwK){var r=await fetch('/system/keys.json',{cache:'no-store'});if(!r.ok){sp.textContent='(could not load)';return}fwK=await r.json();setTimeout(function(){fwK=null},60000)}
 sp.textContent=fwK[id]||'(not set)';b.textContent='Hide';b.dataset.on='1'}</script>)HTML");
+  h += F("<h3 id='acct'>Password, Terms and About</h3><p><a href='/password'>Web password and factory reset</a> &middot; <a href='/terms'>Terms for each online service</a> &middot; <a href='/about'>About</a> &middot; <a href='/hwtest'>Test the panels</a></p>");
   h += F(FW_FOOT "</body></html>");
   sendNavPage(h.c_str());
 }
@@ -7206,7 +7222,7 @@ String obDonePage() {
          "<li><b><a href='/filters'>Hide or show certain flights</a></b><br><small>Include or exclude airlines, aircraft types and airports.</small></li>");
   if (cfg.terms & 4) h += F("<li><b><a href='/location'>Draw an exact search area</a></b><br><small>Replace the circle with a shape that follows your view.</small></li>");
   h += F("<li><b><a href='/airlines'>Check airline names</a></b><br><small>Fix any name that looks wrong or add your own.</small></li>"
-         "<li><b><a href='/settings'>Settings</a></b><br><small>Night dimming, colors, screensaver motion and fonts. Save a backup of your settings from the bottom of that page.</small></li>"
+         "<li><b><a href='/settings'>Settings</a></b><br><small>Night dimming, colors, screensaver motion and fonts. Back up your settings on the System page.</small></li>"
          "<li><b><a href='/log'>Look at the log</a></b><br><small>If nothing shows up, the log says why.</small></li></ol>"
          "<p><a class='btn' href='/settings'>Go to Settings</a> <a class='btn g' href='/setup?s=1'>Redo Setup Wizard</a></p>" FW_FOOT "</body></html>");
   return h;
@@ -8240,7 +8256,7 @@ void setupWeb() {
       String l = logLine(i); l.replace("&", "&amp;"); l.replace("<", "&lt;"); l.replace(">", "&gt;");
       h += l; h += "\n";
     }
-    h += F("</pre><p>Newest first. <a href='/settings'>Settings</a> &middot; <a href='/log.txt'>Download log</a> &middot; <a href='/'>Updater</a></p>" FW_FOOT "</body></html>");
+    h += F("</pre><p>Newest first. <a href='/settings'>Settings</a> &middot; <a href='/log.txt'>Download log</a> &middot; <a href='/system'>System</a></p>" FW_FOOT "</body></html>");
     sendNavPage(h.c_str());
   });
   server.on("/log.txt", HTTP_GET, []() {                 // download the whole log as a text file
@@ -8251,6 +8267,7 @@ void setupWeb() {
     server.sendHeader("Content-Disposition", "attachment; filename=flyoverwall-log.txt");
     server.send(200, "text/plain", t);
   });
+  server.on("/update", HTTP_GET, []() { server.sendHeader("Location", "/system#firmware"); server.send(303); });
   server.on("/update", HTTP_POST,
     []() {
       if (!checkAuth() || uploadAuthFailed) { server.send(500, "text/plain", "Update FAILED"); return; }
