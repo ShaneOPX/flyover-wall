@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261227a-S3) RESTART BUG FIX: the minute log line compared the time with the moment the lookup task last checked in. When the lookup task checked in a few milliseconds after the main loop read the clock, the difference went negative and wrapped to 4294967 seconds, and the stuck-task check then restarted the sign for nothing (seen after about 160 minutes of normal running with plenty of free memory). The difference is now read safely and never goes below zero. Wi-Fi updates (OTA + web) unchanged.
 // (20261226d-S3) WEB UPDATE CHECKS THE FILE: the updater page (/update) now looks at the first bytes of the uploaded file and refuses it, before anything is written, if it is not a firmware file, is for another chip (ESP32 file on an ESP32-S3 sign or the reverse), or is a full-install file (use the update file over Wi-Fi). After the upload, and before the new firmware is switched on, it also checks that the file carries this board's FlyoverWall marker (so a file from a different sketch, such as another sign's firmware, is thrown away). The sign keeps running its current firmware and shows the reason. Includes 20261226c (memory given back, restart when secure connections cannot get memory, flight screen spacing). Wi-Fi updates (OTA + web) unchanged; the Arduino IDE over-the-air upload is not checked (the IDE only sends what you compiled for the selected board).
 // (20261226c-S3) GIVE THE MEMORY BACK: the background lookup task added in 20261225b costs 9 KB of internal memory that the old single-task firmware did not need, which left the ESP32-S3 about 2 KB short of what the OpenSky token connection needs after some hours (log: "SSL - Memory allocation failed"). Now: the lookup task stack is 7 KB (it used at most 5.4 KB), and the flight-route cache holds 50 flights instead of 100 (about 6 KB; the cache only saves repeat FlightAware lookups for a plane seen again within the day). Together about 8 KB back. The minute line in the log now also shows lstack (free stack of the display task), and a failed secure connection logs the sizes of the biggest free memory blocks. Includes 20261226a (flight screen spacing) and 20261226b (restart when secure connections cannot get memory). Wi-Fi updates (OTA + web) unchanged.
 // (20261226b-S3) SELF-HEALING FOR SECURE CONNECTIONS: after about 5 hours the ESP32-S3 sign could end up with 68 KB free memory, 2 KB short of what the OpenSky token connection needs (log: "SSL - Memory allocation failed"), so flights stopped until a restart. Now, if the token connection fails for lack of memory 4 times in a row over at least 5 minutes (and the sign has been up at least 2 hours), the sign restarts itself once and logs why; a restart gives it its memory back and flights resume. The low-memory hint in the log now says what to do (color depth 3). Includes the flight screen spacing change from 20261226a. Wi-Fi updates (OTA + web) unchanged.
@@ -1731,7 +1732,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261226d-S3"
+#define FW_VERSION  "20261227a"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2522,7 +2523,8 @@ static void logHeartbeat() {
   static uint32_t at = 0, loops = 0; static int lowCount = 0; loops++;
   if (millis() - at < 60000UL && at) return; at = millis();
   uint32_t mx = ESP.getMaxAllocHeap();
-  uint32_t na = netBeat ? (millis() - netBeat) / 1000UL : 0;
+  uint32_t nb = netBeat, nowMs = millis(); int32_t nd = (int32_t)(nowMs - nb);   // the lookup task can check in a moment after this clock read: a tiny negative difference must count as zero
+  uint32_t na = (nb && nd > 0) ? (uint32_t)nd / 1000UL : 0;
   logAdd("ok up %lum free %uK low %uK block %uK wifi %s rssi %d loops %lu net %lus nstack %u lstack %u", (unsigned long)(millis() / 60000UL), (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMinFreeHeap() / 1024), (unsigned)(mx / 1024),
          WiFi.status() == WL_CONNECTED ? "up" : "DOWN", WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0, (unsigned long)loops, (unsigned long)na, netTaskH ? (unsigned)uxTaskGetStackHighWaterMark(netTaskH) : 0u, (unsigned)uxTaskGetStackHighWaterMark(NULL));
   loops = 0;
