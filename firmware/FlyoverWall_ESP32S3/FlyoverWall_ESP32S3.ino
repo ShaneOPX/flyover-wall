@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261228c-S3) NEW OPTIONAL SETTING 'Keep a plane on screen after it leaves' (Settings > Planes, next to Seconds per plane): Off (default), 5, 10, 15, 30, 45 or 60 seconds. A plane that has left the search area (or the drawn fence) stays in the rotation for that long after the last check that saw it, then drops off. Off behaves as before. Saved as 'hld' and included in the settings backup.
 // (20261228b-S3) FIX: LOGOS SAVED WITH 32 COLORS LOOKED GRAY. When one color covered more than half of a logo (a white or dark background) the color-reduction step made an empty color group, which left most of the palette black and merged the real colors into grays. Groups are now always split into two non-empty parts, so a 32 color logo keeps its colors. Logos already saved this way must be uploaded again (the colors are lost in the saved file). Same fix for 'Convert saved logos to 32 colors'.
 // (20261228a-S3) NEW DEFAULTS: the Logos page now starts with the 32 colors box unticked (tick it to save smaller logos). Boards with no saved colors now start with the city pair color 93E3FD, the clock time color F0F2F5 and the clock time effect 'fade top to bottom' ending in 00AAFF. Boards that already saved these keep what they have; no setting is changed.
 // (20261227c-S3) SYSTEM PAGE ORDER: Status and memory first, then Firmware update, Backup and restore, Log and restart, API keys, and last Password, Terms and About.
@@ -1736,7 +1737,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261228b"
+#define FW_VERSION  "20261228c"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2064,6 +2065,7 @@ struct Plane {
   bool  ground; int cat;
   bool  fix;                                         // tracked flights: a position is known
   uint16_t sq; char ctry[24];                        // transponder code (squawk), and the country the aircraft is registered in (OpenSky)
+  uint32_t seenAt; bool ghost;                       // millis() of the last check that saw it; ghost = it has left the area and is only kept for the 'keep on screen' time
 };
 struct Info {                 // FlightAware answer, cached per callsign
   char call[10]; bool used, done;
@@ -2088,6 +2090,7 @@ int trkAct[TRK_MAX]; int trkActN = 0;                      // tracked flights in
 struct Cfg {
   float lat, lon, radius;
   int poll, aeroCap, cycle, brightness, moveX, moveY;
+  int holdSec;                             // keep a plane on screen this many seconds after it leaves the area (0 = off)
   int minAlt, maxAlt, minMph, maxMph;       // altitude (ft) and speed (mph) limits, 0 = no limit
   int catMask;                             // bit per kind of aircraft to show: 0 large/heavy, 1 small jets/turboprops, 2 light, 3 helicopters, 4 high-performance/military, 5 other/unknown
   int units;                               // 0 = miles, feet, mph   1 = km, meters, km/h
@@ -2318,7 +2321,7 @@ void loadCfg() {
   cfg.lat = p.getFloat("lat", DEF_HOME_LAT);   cfg.lon = p.getFloat("lon", DEF_HOME_LON);
   cfg.radius = p.getFloat("rad", DEF_RADIUS_MILES);
   cfg.poll = p.getInt("poll", DEF_POLL_SECONDS); cfg.aeroCap = p.getInt("cap", DEF_AEROAPI_DAILY_CAP);
-  cfg.cycle = p.getInt("cyc", DEF_CYCLE_SECONDS); cfg.brightness = p.getInt("bri", DEF_BRIGHTNESS);
+  cfg.holdSec = p.getInt("hld", 0); if (cfg.holdSec < 0 || cfg.holdSec > 60) cfg.holdSec = 0; cfg.cycle = p.getInt("cyc", DEF_CYCLE_SECONDS); cfg.brightness = p.getInt("bri", DEF_BRIGHTNESS);
   cfg.moveX = p.getInt("mvx", DEF_IDLE_MOVE_X_MS); cfg.moveY = p.getInt("mvy", DEF_IDLE_MOVE_Y_MS);
   cfg.alias = p.getString("alias", DEF_ALIAS);
   cfg.ntp1 = p.getString("ntp1", DEF_NTP1); cfg.ntp2 = p.getString("ntp2", DEF_NTP2);
@@ -2401,7 +2404,7 @@ void saveCfg() {
   p.putInt("isr", cfg.infoSrc); p.putInt("smd", cfg.signMode); p.putInt("fm", cfg.fltMode); p.putInt("ffk", cfg.focusKind); p.putString("fap", cfg.fltAp); p.putString("fct", cfg.fltCt); p.putString("ffl", cfg.focusList); p.putBool("emg", cfg.emgAlert); p.putBool("tka", cfg.trkAlso); p.putInt("ave", cfg.avEvery); p.putInt("avm", cfg.avModes); p.putString("avi", cfg.avIds);
   p.putString("finc", cfg.inc); p.putString("fexc", cfg.exc);
   p.putFloat("lat", cfg.lat); p.putFloat("lon", cfg.lon); p.putFloat("rad", cfg.radius);
-  p.putInt("poll", cfg.poll); p.putInt("cap", cfg.aeroCap); p.putInt("cyc", cfg.cycle);
+  p.putInt("hld", cfg.holdSec); p.putInt("poll", cfg.poll); p.putInt("cap", cfg.aeroCap); p.putInt("cyc", cfg.cycle);
   p.putInt("bri", cfg.brightness); p.putInt("mvx", cfg.moveX); p.putInt("mvy", cfg.moveY);
   p.putString("alias", cfg.alias);
   p.putString("ntp1", cfg.ntp1); p.putString("ntp2", cfg.ntp2);
@@ -3159,6 +3162,7 @@ String flyLogHtml() {                                          // the last 14 da
 void rebuildShown() {
   shownCount = 0;
   for (int i = 0; i < planeCount; i++) {
+    if (planes[i].ghost && millis() - planes[i].seenAt > (uint32_t)cfg.holdSec * 1000UL) continue;   // held plane: time is up
     if (hiddenByType(i)) continue;
     { bool pend; listHides(i, &pend); if (pend) continue; }     // include list: wait for the FlightAware answer
     if (cfg.needRoute && !(cfg.emgAlert && planeEmg(planes[i]))) {
@@ -3243,6 +3247,8 @@ void pollOpenSky() {
   http.end();
   if (err) { dbg("OpenSky JSON error: %s\n", err.c_str()); lastStatus = "json fail"; return; }
 
+  Plane *oldPl = nullptr; int oldN = 0;
+  if (cfg.holdSec > 0 && planeCount > 0) { oldPl = (Plane *)malloc(sizeof(Plane) * planeCount); if (oldPl) { memcpy(oldPl, planes, sizeof(Plane) * planeCount); oldN = planeCount; } }
   planeCount = 0;
   JsonArray states = doc["states"].as<JsonArray>();
   if (!states.isNull()) {
@@ -3266,7 +3272,17 @@ void pollOpenSky() {
       p.vr    = s[11] | 0.0f;
       p.cat   = s[17] | 0;
       p.sq = (uint16_t)atoi(s[14] | "0"); strlcpy(p.ctry, s[2] | "", sizeof p.ctry);
+      p.seenAt = millis(); p.ghost = false;
     }
+  }
+  if (oldPl) {                                           // planes that were here at the last check and are not now: keep them for the hold time
+    for (int k = 0; k < oldN && planeCount < MAX_PLANES; k++) {
+      if (millis() - oldPl[k].seenAt > (uint32_t)cfg.holdSec * 1000UL) continue;
+      bool again = false; for (int i = 0; i < planeCount; i++) if (!strcmp(planes[i].icao, oldPl[k].icao)) { again = true; break; }
+      if (again) continue;
+      planes[planeCount] = oldPl[k]; planes[planeCount].ghost = true; planeCount++;
+    }
+    free(oldPl); oldPl = nullptr;
   }
   for (int i = 1; i < planeCount; i++) {                 // sort nearest first
     Plane t = planes[i]; int j = i - 1;
@@ -6315,6 +6331,9 @@ void sendSettings(const String &msg) {
   h += fld("OpenSky check every (seconds, min 15)", "poll", String(cfg.poll), "number", "", "");
   spgFlush(h, fl0, false);
   h += fld("Seconds per plane when several are in range", "cyc", String(cfg.cycle), "number", "", "");
+  { String o = F("<label>Keep a plane on screen after it leaves the area<select name='hld'>"); static const int hv[] = {0, 5, 10, 15, 30, 45, 60};
+    for (int i = 0; i < 7; i++) o += String("<option value='") + hv[i] + "'" + (cfg.holdSec == hv[i] ? " selected" : "") + ">" + (hv[i] ? String(hv[i]) + " seconds" : String("Off")) + "</option>";
+    o += F("</select></label><small>Optional. Off removes a plane at the first check that no longer sees it.</small>"); h += o; }
   spgFlush(h, fl0, false);
   h += fld("FlightAware lookups per day, max", "cap", String(cfg.aeroCap), "number", "", "");
   h += chk("Also look up private (N-number) aircraft (uses many more FlightAware lookups and rarely finds a route)", "apv", cfg.aeroPriv);
@@ -6758,7 +6777,7 @@ void saveSettingsFromForm() {
     if (ntpValid(n1) && ntpValid(n2)) { if (n1 != cfg.ntp1 || n2 != cfg.ntp2) { cfg.ntp1 = n1; cfg.ntp2 = n2; ntpApply(); } }
     else tzMsg += String(tzMsg.length() ? " " : "") + "The time server name was not understood, so it was not changed.";
   }
-  cfg.poll = (int)num("poll", 15, 3600, cfg.poll);   cfg.cycle = (int)num("cyc", 2, 120, cfg.cycle);
+  cfg.poll = (int)num("poll", 15, 3600, cfg.poll);   cfg.cycle = (int)num("cyc", 2, 120, cfg.cycle); cfg.holdSec = (int)num("hld", 0, 60, cfg.holdSec);
   cfg.aeroCap = (int)num("cap", 0, 2000, cfg.aeroCap);
   cfg.brightness = (int)num("bri", 5, 255, cfg.brightness);
   { int o1 = cfg.lsType, o2 = cfg.lsSda, o3 = cfg.lsScl;
@@ -7092,7 +7111,7 @@ String exportSettings(bool secrets) {
   JsonDocument d;
   d["version"] = FW_VERSION;
   d["lat"] = cfg.lat; d["lon"] = cfg.lon; d["rad"] = cfg.radius;
-  d["poll"] = cfg.poll; d["cap"] = cfg.aeroCap; d["cyc"] = cfg.cycle; d["bri"] = cfg.brightness;
+  d["poll"] = cfg.poll; d["cap"] = cfg.aeroCap; d["cyc"] = cfg.cycle; d["hld"] = cfg.holdSec; d["bri"] = cfg.brightness;
   d["mvx"] = cfg.moveX; d["mvy"] = cfg.moveY; d["hop"] = cfg.hopSec; d["hpx"] = cfg.hopPx;
   d["imk"] = cfg.idleMask; d["irn"] = cfg.idleRand; d["iip"] = cfg.idleIp; d["ifl"] = cfg.idleFly; d["icy"] = cfg.idleCycle; d["c24"] = cfg.clk24; d["dfm"] = cfg.dateFmt;
   d["gnd"] = cfg.showGround; d["logp"] = cfg.logOnPanel; d["rdr"] = cfg.showRadar; d["route"] = cfg.needRoute;
@@ -7124,7 +7143,7 @@ int importSettings(const String &body, bool *wifiChanged) {     // returns how m
   auto setU = [&](const char *k, uint32_t &v) { if (!d[k].isNull()) { v = d[k].as<uint32_t>() & 0xFFFFFF; n++; } };
   auto setS = [&](const char *k, String &v) { if (!d[k].isNull()) { v = d[k].as<String>(); n++; } };
   setF("lat", cfg.lat, -90, 90); setF("lon", cfg.lon, -180, 180); setF("rad", cfg.radius, 1, 100);
-  setI("poll", cfg.poll, 15, 3600); setI("cap", cfg.aeroCap, 0, 2000); setI("cyc", cfg.cycle, 2, 120); setI("bri", cfg.brightness, 5, 255);
+  setI("poll", cfg.poll, 15, 3600); setI("cap", cfg.aeroCap, 0, 2000); setI("cyc", cfg.cycle, 2, 120); setI("hld", cfg.holdSec, 0, 60); setI("bri", cfg.brightness, 5, 255);
   setI("mvx", cfg.moveX, 50, 5000); setI("mvy", cfg.moveY, 50, 20000); setI("hop", cfg.hopSec, 0, 3600); setI("hpx", cfg.hopPx, 1, 60);
   setI("imk", cfg.idleMask, 1, 15); setB("irn", cfg.idleRand); setB("iip", cfg.idleIp); setB("ifl", cfg.idleFly); setI("icy", cfg.idleCycle, 10, 3600); setB("c24", cfg.clk24); setI("dfm", cfg.dateFmt, 0, 4);
   setB("gnd", cfg.showGround); setB("logp", cfg.logOnPanel); setB("rdr", cfg.showRadar); setB("route", cfg.needRoute);
