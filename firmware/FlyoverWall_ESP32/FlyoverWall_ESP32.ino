@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261228a) NEW DEFAULTS: the Logos page now starts with the 32 colors box unticked (tick it to save smaller logos). Boards with no saved colors now start with the city pair color 93E3FD, the clock time color F0F2F5 and the clock time effect 'fade top to bottom' ending in 00AAFF. Boards that already saved these keep what they have; no setting is changed.
 // (20261227c) SYSTEM PAGE ORDER: Status and memory first, then Firmware update, Backup and restore, Log and restart, API keys, and last Password, Terms and About.
 // (20261227b) WEB PAGES REORGANIZED: Home is now a short start page (links to every page, plus a note about the free SignHQ iPhone app, which is free at home and has a paid subscription for remote access). The firmware update form, the settings backup and restore, the logo backup and restore, the restart button, and links to the log, password, Terms and About pages are now all in one place, the System page. The menu bar is shorter (Home, Settings, Location, Filters, Airlines, Logos, Tracking, System, SignHQ), and /update opens System. The sentence 'The new firmware must include this updater too' is gone. Wi-Fi updates (OTA + web) unchanged.
 // (20261227a) RESTART BUG FIX: the minute log line compared the time with the moment the lookup task last checked in. When the lookup task checked in a few milliseconds after the main loop read the clock, the difference went negative and wrapped to 4294967 seconds, and the stuck-task check then restarted the sign for nothing (seen after about 160 minutes of normal running with plenty of free memory). The difference is now read safely and never goes below zero. Wi-Fi updates (OTA + web) unchanged.
@@ -1728,7 +1729,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261227c"
+#define FW_VERSION  "20261228a"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -1753,11 +1754,11 @@ char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn 
 #define DEF_NIGHT_BRI       10
 #define DEF_CITY_FONT       3
 #define DEF_TIME_FONT       1
-#define DEF_COL_CITY        0x96C85A
+#define DEF_COL_CITY        0x93E3FD
 #define DEF_COL_ICON        0xFFFFFF
 #define DEF_HOP_SECONDS     0            // 0 = glide continuously; 10 = jump every 10 seconds
 #define DEF_HOP_PIXELS      8            // how far each jump moves
-#define DEF_COL_TIME        0x84B7C8   // (132, 183, 200) soft blue; it was dark red 0xB90E0E. Only boards with no saved color use it
+#define DEF_COL_TIME        0xF0F2F5   // (132, 183, 200) soft blue; it was dark red 0xB90E0E. Only boards with no saved color use it
 #define DEF_COL_DATE        0x648CBE
 #define DEF_COL_SCAN        0x3C9678
 #define DEF_IDLE_MOVE_X_MS  4000         // idle block moves 1 px sideways every this many ms
@@ -2086,7 +2087,7 @@ void loadCfg() {
   cfg.hopSec = p.getInt("hop", DEF_HOP_SECONDS); cfg.hopPx = p.getInt("hpx", DEF_HOP_PIXELS);
   cfg.colTime = p.getUInt("ctm", DEF_COL_TIME); cfg.colDate = p.getUInt("cdt", DEF_COL_DATE); cfg.colScan = p.getUInt("cst", DEF_COL_SCAN);
   cfg.clkRot = p.getInt("ckr", 0); if (cfg.clkRot < 0 || cfg.clkRot > 2) cfg.clkRot = 0;
-  cfg.timeGrad = p.getInt("tgr", 0); if (cfg.timeGrad < 0 || cfg.timeGrad > 3) cfg.timeGrad = 0; cfg.colTimeEnd = p.getUInt("ctg", 0x00AAFF);
+  cfg.timeGrad = p.getInt("tgr", 2); if (cfg.timeGrad < 0 || cfg.timeGrad > 3) cfg.timeGrad = 0; cfg.colTimeEnd = p.getUInt("ctg", 0x00AAFF);
   cfg.colonBlink = p.getBool("cbl", false); cfg.apStack = p.getBool("aps", false); cfg.apOwn = p.getBool("apo", false); cfg.colAp = p.getUInt("apc", 0x80C0FF);
   cfg.showGround = p.getBool("gnd", DEF_SHOW_ON_GROUND);
   cfg.logOnPanel = p.getBool("logp", DEF_LOG_ON_PANEL);
@@ -6469,7 +6470,7 @@ const char LOGO_PAGE[] PROGMEM = R"HTML(<!doctype html><meta name=viewport conte
 <h2>Airline logos</h2>
 <p><label><input type=checkbox id=tr> Transparent background (shows as dark on the display)</label><br>
 <label><input type=checkbox id=trw> ...also treat white as transparent (use with the box above)</label><br>
-<label><input type=checkbox id=q32 checked> Save with 32 colors (uses half the space, looks the same for flat logos)</label><br>
+<label><input type=checkbox id=q32> Save with 32 colors (uses half the space, looks the same for flat logos)</label><br>
 <small>Applies to everything saved below, whichever method you use. Gray squares in the thumbnails are transparent pixels.</small></p>
 <h3>Airlines seen without a logo</h3>
 <p>The board remembers every airline it has shown without a logo. Tap one to select it, then add its logo.</p>
