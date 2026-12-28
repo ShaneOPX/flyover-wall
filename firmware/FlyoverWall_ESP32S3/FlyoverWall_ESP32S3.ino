@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261228b-S3) FIX: LOGOS SAVED WITH 32 COLORS LOOKED GRAY. When one color covered more than half of a logo (a white or dark background) the color-reduction step made an empty color group, which left most of the palette black and merged the real colors into grays. Groups are now always split into two non-empty parts, so a 32 color logo keeps its colors. Logos already saved this way must be uploaded again (the colors are lost in the saved file). Same fix for 'Convert saved logos to 32 colors'.
 // (20261228a-S3) NEW DEFAULTS: the Logos page now starts with the 32 colors box unticked (tick it to save smaller logos). Boards with no saved colors now start with the city pair color 93E3FD, the clock time color F0F2F5 and the clock time effect 'fade top to bottom' ending in 00AAFF. Boards that already saved these keep what they have; no setting is changed.
 // (20261227c-S3) SYSTEM PAGE ORDER: Status and memory first, then Firmware update, Backup and restore, Log and restart, API keys, and last Password, Terms and About.
 // (20261227b-S3) WEB PAGES REORGANIZED: Home is now a short start page (links to every page, plus a note about the free SignHQ iPhone app, which is free at home and has a paid subscription for remote access). The firmware update form, the settings backup and restore, the logo backup and restore, the restart button, and links to the log, password, Terms and About pages are now all in one place, the System page. The menu bar is shorter (Home, Settings, Location, Filters, Airlines, Logos, Tracking, System, SignHQ), and /update opens System. The sentence 'The new firmware must include this updater too' is gone. Wi-Fi updates (OTA + web) unchanged.
@@ -1735,7 +1736,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261228a"
+#define FW_VERSION  "20261228b"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -6978,7 +6979,7 @@ const N=tr?31:32,cs=[...m].map(([c,n])=>({c,n,r:((c>>11)&31)*255/31,g:((c>>5)&63
 let bx=[cs];
 if(cs.length<=N)bx=cs.map(p=>[p]);else while(bx.length<N){let bi=-1,bs=0,bk='r';
 bx.forEach((a,i)=>{if(a.length<2)return;let t=0;for(const p of a)t+=p.n;for(const k of['r','g','b']){let lo=255,hi=0;for(const p of a){if(p[k]<lo)lo=p[k];if(p[k]>hi)hi=p[k]}const s=(hi-lo)*Math.sqrt(t);if(s>bs){bs=s;bi=i;bk=k}}});
-if(bi<0)break;const a=bx[bi].slice().sort((p,q)=>p[bk]-q[bk]);let t=0;for(const p of a)t+=p.n;let h=0,j=0;for(;j<a.length-1;j++){h+=a[j].n;if(h*2>=t)break}
+if(bi<0)break;const a=bx[bi].slice().sort((p,q)=>p[bk]-q[bk]);let t=0;for(const p of a)t+=p.n;let h=0,j=0;for(;j<a.length-2;j++){h+=a[j].n;if(h*2>=t)break}
 bx.splice(bi,1,a.slice(0,j+1),a.slice(j+1))}
 const pal=new Uint16Array(32),rgb=[];
 bx.forEach((a,i)=>{let t=0,r=0,g=0,b=0;for(const p of a){t+=p.n;r+=p.r*p.n;g+=p.g*p.n;b+=p.b*p.n}r/=t;g/=t;b/=t;let c=(Math.round(r*31/255)<<11)|(Math.round(g*63/255)<<5)|Math.round(b*31/255);if(c==0xF81F)c=0xF83F;pal[i]=c;rgb.push([r,g,b])});
