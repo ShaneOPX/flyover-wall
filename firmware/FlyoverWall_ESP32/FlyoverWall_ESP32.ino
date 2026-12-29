@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261228d) MINER POOL FAILURES ARE LOGGED (the miner is only in the ESP32-S3 build; this plain ESP32 build changes only its version number): when the miner cannot reach its pool (or loses it) the log now says why, with the pool name and port, the address the name resolved to, how long the try took and the Wi-Fi signal. For example 'name did not resolve', 'refused after 0.2 s' or 'no answer in 6 s'. One line every 5 minutes at most. Nothing else changes.
 // (20261228c) NEW OPTIONAL SETTING 'Keep a plane on screen after it leaves' (Settings > Planes, next to Seconds per plane): Off (default), 5, 10, 15, 30, 45 or 60 seconds. A plane that has left the search area (or the drawn fence) stays in the rotation for that long after the last check that saw it, then drops off. Off behaves as before. Saved as 'hld' and included in the settings backup.
 // (20261228b) FIX: LOGOS SAVED WITH 32 COLORS LOOKED GRAY. When one color covered more than half of a logo (a white or dark background) the color-reduction step made an empty color group, which left most of the palette black and merged the real colors into grays. Groups are now always split into two non-empty parts, so a 32 color logo keeps its colors. Logos already saved this way must be uploaded again (the colors are lost in the saved file). Same fix for 'Convert saved logos to 32 colors'.
 // (20261228a) NEW DEFAULTS: the Logos page now starts with the 32 colors box unticked (tick it to save smaller logos). Boards with no saved colors now start with the city pair color 93E3FD, the clock time color F0F2F5 and the clock time effect 'fade top to bottom' ending in 00AAFF. Boards that already saved these keep what they have; no setting is changed.
@@ -1731,7 +1732,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261228c"
+#define FW_VERSION  "20261228d"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"

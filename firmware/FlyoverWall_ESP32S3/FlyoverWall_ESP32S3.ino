@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261228d-S3) MINER POOL FAILURES ARE LOGGED (the miner is only in the ESP32-S3 build; this plain ESP32 build changes only its version number): when the miner cannot reach its pool (or loses it) the log now says why, with the pool name and port, the address the name resolved to, how long the try took and the Wi-Fi signal. For example 'name did not resolve', 'refused after 0.2 s' or 'no answer in 6 s'. One line every 5 minutes at most. Nothing else changes.
 // (20261228c-S3) NEW OPTIONAL SETTING 'Keep a plane on screen after it leaves' (Settings > Planes, next to Seconds per plane): Off (default), 5, 10, 15, 30, 45 or 60 seconds. A plane that has left the search area (or the drawn fence) stays in the rotation for that long after the last check that saw it, then drops off. Off behaves as before. Saved as 'hld' and included in the settings backup.
 // (20261228b-S3) FIX: LOGOS SAVED WITH 32 COLORS LOOKED GRAY. When one color covered more than half of a logo (a white or dark background) the color-reduction step made an empty color group, which left most of the palette black and merged the real colors into grays. Groups are now always split into two non-empty parts, so a 32 color logo keeps its colors. Logos already saved this way must be uploaded again (the colors are lost in the saved file). Same fix for 'Convert saved logos to 32 colors'.
 // (20261228a-S3) NEW DEFAULTS: the Logos page now starts with the 32 colors box unticked (tick it to save smaller logos). Boards with no saved colors now start with the city pair color 93E3FD, the clock time color F0F2F5 and the clock time effect 'fade top to bottom' ending in 00AAFF. Boards that already saved these keep what they have; no setting is changed.
@@ -1737,7 +1738,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261228c"
+#define FW_VERSION  "20261228d"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -4506,6 +4507,10 @@ class MnLink : public mn::Link {
   }
   void shut() override { c.stop(); }
 };
+static void mnLog(const char *what, const String &why) {      // one log line per 5 minutes at most, so a pool that is down does not fill the log
+  static uint32_t last = 0; if (last && millis() - last < 300000UL) return; last = millis();
+  dbg("miner: %s %s:%u - %s | wifi rssi %d\n", what, cfg.mHost.c_str(), (unsigned)cfg.mPort, why.c_str(), (int)WiFi.RSSI());
+}
 void mnTask(void *) {
   static MnLink link;
   mn::Work wk; uint8_t target[32]; uint32_t hits[6];
@@ -4516,7 +4521,7 @@ void mnTask(void *) {
     if (WiFi.status() != WL_CONNECTED || (WiFi.getMode() & WIFI_AP)) { mnMsg("no Wi-Fi", 3); vTaskDelay(2000 / portTICK_PERIOD_MS); continue; }
     mnMsg("connecting", 1); mnReconnect = false;
     mn::Stratum st; st.lk = &link; st.user = std::string(cfg.mAddr.c_str()); st.pass = "x"; st.suggest = cfg.mDiff;
-    uint32_t upSince = 0;
+    uint32_t upSince = 0, ct0 = millis();
     if (st.connect(cfg.mHost.c_str(), (uint16_t)cfg.mPort)) {
       mn::diffToTarget(st.diff, target);
       uint64_t en2 = 0; uint32_t nonce = 0, ft = 0xFFFF; bool have = false;
@@ -4547,8 +4552,13 @@ void mnTask(void *) {
         else if ((++slow & 15) == 0) vTaskDelay(1);       // even at 100 % let the idle task breathe
       }
       link.shut();
-      if (mnAllowed() && !mnReconnect) mnMsg(st.err.empty() ? "connection lost" : st.err.c_str(), 3);
-    } else mnMsg("pool unreachable", 3);
+      if (mnAllowed() && !mnReconnect) { mnMsg(st.err.empty() ? "connection lost" : st.err.c_str(), 3); mnLog("connection lost", String(st.err.empty() ? "pool closed the link" : st.err.c_str()) + (upSince ? ", after " + String((millis() - upSince) / 1000UL) + " s of mining" : ", before mining started")); }
+    } else {
+      mnMsg("pool unreachable", 3);
+      uint32_t took = millis() - ct0; IPAddress pip; bool dnsOk = WiFi.hostByName(cfg.mHost.c_str(), pip);
+      String why = !dnsOk ? String("the pool name did not resolve (DNS)") : String("resolved to ") + pip.toString() + ", " + (took < 3000 ? "refused or reset after " + String(took / 1000.0f, 1) + " s (port closed or blocked, or the pool is full)" : "no answer in " + String(took / 1000.0f, 1) + " s (blocked, or the pool is down)");
+      mnLog("pool unreachable", why);
+    }
     mnS.hps = 0;
     if (mnReconnect) { backoff = 5000; continue; }
     if (upSince && millis() - upSince > 30000) backoff = 5000;
