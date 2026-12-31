@@ -12,6 +12,7 @@
 // The FlyoverWall name and logo are not covered by this license (see TRADEMARKS.md in the repository).
 // Not for flight planning or any safety use.
 //
+// (20261228e-S3) STUCK LOOKUPS: CLOSE AND RETRY, AND SAY WHY. The secure-connection handshake could wait up to 120 seconds (the library default) before giving up; it now gives up after 8 seconds. New safety step before any restart: if a request to the internet has waited more than 40 seconds for the server (connect, handshake, answer or body), the sign closes that connection itself; the lookup fails cleanly and tries again at the next poll, and the log says so. The restart after 3 stuck minutes stays as the last resort. The log line for a slow lookup now says which phase it was in (waiting for the server, reading the answer, or waiting for the display lock). Before a stuck-lookup or low-memory restart the sign saves the last part of the log to flash, and the log download (/log.txt and /log) shows it under 'just before the last restart', so the lead-up is no longer pushed out by the new minute lines. The log that survives a restart holds about 4.5 KB instead of 3 KB. Wi-Fi updates (OTA + web) unchanged.
 // (20261228d-S3) MINER POOL FAILURES ARE LOGGED (the miner is only in the ESP32-S3 build; this plain ESP32 build changes only its version number): when the miner cannot reach its pool (or loses it) the log now says why, with the pool name and port, the address the name resolved to, how long the try took and the Wi-Fi signal. For example 'name did not resolve', 'refused after 0.2 s' or 'no answer in 6 s'. One line every 5 minutes at most. Nothing else changes.
 // (20261228c-S3) NEW OPTIONAL SETTING 'Keep a plane on screen after it leaves' (Settings > Planes, next to Seconds per plane): Off (default), 5, 10, 15, 30, 45 or 60 seconds. A plane that has left the search area (or the drawn fence) stays in the rotation for that long after the last check that saw it, then drops off. Off behaves as before. Saved as 'hld' and included in the settings backup.
 // (20261228b-S3) FIX: LOGOS SAVED WITH 32 COLORS LOOKED GRAY. When one color covered more than half of a logo (a white or dark background) the color-reduction step made an empty color group, which left most of the palette black and merged the real colors into grays. Groups are now always split into two non-empty parts, so a 32 color logo keeps its colors. Logos already saved this way must be uploaded again (the colors are lost in the saved file). Same fix for 'Convert saved logos to 32 colors'.
@@ -195,6 +196,12 @@
 // and lets go of it while it waits on the network (NetFree). So the display never waits on the internet.
 static SemaphoreHandle_t dataMux = nullptr;
 static volatile uint32_t netBeat = 0;                       // when the lookup task last checked in
+#include <lwip/sockets.h>
+static volatile int netIo = 0;                              // 1 while the lookup task waits on a socket
+static volatile uint32_t netPhaseAt = 0;                  // when that wait began
+static NetworkClient *volatile netCl = nullptr;           // the connection it waits on, so the main loop can close it
+static portMUX_TYPE netClMux = portMUX_INITIALIZER_UNLOCKED;
+static const char *volatile netPhase = "";                  // the network phase inside a step, for the log when a lookup sticks
 static const char *volatile netWhat = "idle";               // what the lookup task is doing, for the log
 static TaskHandle_t netTaskH = nullptr;
 #define dLock() do { if (dataMux) xSemaphoreTakeRecursive(dataMux, portMAX_DELAY); } while (0)
@@ -1738,7 +1745,7 @@ const GFXfont FWSans6 PROGMEM = {(uint8_t *)FWSans6Bitmaps, (GFXglyph *)FWSans6G
 #define DEF_NTP1 "pool.ntp.org"          // time servers (NTP); changeable on Settings
 #define DEF_NTP2 "time.nist.gov"
 #define DEF_WEB_PASS "password"      // factory password for the web page, Arduino IDE upload and the setup Wi-Fi (change it on /password)
-#define FW_VERSION  "20261228d"
+#define FW_VERSION  "20261228e"
 bool remoteSnapDue = false;                              // remote access: a settings snapshot is waiting to be posted
 char remoteMsg[130] = ""; unsigned long remoteMsgUntil = 0; bool remoteMsgDrawn = false;   // a message sent from the app
 #define FW_FOOT "<hr><p style='font-size:.8em;color:#666'>FlyoverWall firmware v" FW_VERSION " (build " __DATE__ " " __TIME__ ")<br><a href='https://flyoverwall.com'>flyoverwall.com</a> &middot; &copy; 2026 Shane Curd, <a href='mailto:shaneonthemoon@gmail.com'>shaneonthemoon@gmail.com</a>, shaneonthemoon.com<br>Free software, GPL-3.0-or-later, no warranty. Source: github.com/ShaneOPX/flyover-wall</p>"
@@ -2460,12 +2467,14 @@ const char *logLine(int i) {                  // i = 0 is the newest line
 }
 
 // ---------- lookups let go of the lock while they wait on the network (defined here, after the types, because the Arduino IDE puts prototypes above the first function) ----------
-static int hGET(HTTPClient &h) { NetFree nf; return h.GET(); }
+static void netIoBegin(HTTPClient &h, const char *ph) { netPhase = ph; netPhaseAt = millis() | 1; portENTER_CRITICAL(&netClMux); netCl = h.getStreamPtr(); portEXIT_CRITICAL(&netClMux); netIo = 1; }
+static void netIoEnd() { netIo = 0; portENTER_CRITICAL(&netClMux); netCl = nullptr; portEXIT_CRITICAL(&netClMux); }
+static int hGET(HTTPClient &h) { int c; netIoBegin(h, "waiting for the server answer (connect, secure handshake, headers)"); { NetFree nf; c = h.GET(); netIoEnd(); netPhase = "waiting for the display lock"; } netPhase = ""; return c; }
 static int hPOST(HTTPClient &h, const String &b) { NetFree nf; return h.POST(b); }
-static String hStr(HTTPClient &h) { NetFree nf; return h.getString(); }
+static String hStr(HTTPClient &h) { String r; netIoBegin(h, "reading the answer body"); { NetFree nf; r = h.getString(); netIoEnd(); netPhase = "waiting for the display lock"; } netPhase = ""; return r; }
 static void netDelay(uint32_t ms) { NetFree nf; delay(ms); }
 // ---------- diagnostic log kept in RTC memory: survives a restart, not a power cut ----------
-#define PLOG_SZ 3072
+#define PLOG_SZ 4608
 RTC_NOINIT_ATTR static char rtcLog[PLOG_SZ];
 RTC_NOINIT_ATTR static uint32_t rtcLogLen;
 RTC_NOINIT_ATTR static uint32_t rtcLogMagic;
@@ -2507,9 +2516,15 @@ static String logText() {
   portEXIT_CRITICAL(&logMux);
   return o;
 }
+static String prevTail;                                   // what the log said just before the last restart (kept in flash)
+static void logSaveTail() {                               // call just before a deliberate restart
+  String t = logText(); if (t.length() > 900) { t = t.substring(t.length() - 900); int nl = t.indexOf('\n'); if (nl >= 0) t = t.substring(nl + 1); }
+  Preferences p; if (p.begin("fwlog", false)) { p.putString("tail", t); p.end(); }
+}
 static void logBoot() {
   esp_reset_reason_t r = esp_reset_reason();
   if (r == ESP_RST_POWERON) { rtcLogMagic = 0x46570A01u; rtcLogLen = 0; }    // after a power cut the old memory is garbage
+  { Preferences p; if (p.begin("fwlog", false)) { prevTail = p.getString("tail", ""); if (prevTail.length()) p.remove("tail"); p.end(); } }
   logAdd("---- start, build " FW_VERSION ", last restart: %s, free %u K", resetName(r), (unsigned)(ESP.getFreeHeap() / 1024));
 }
 static void wdtFeed() { esp_task_wdt_reset(); }
@@ -2526,6 +2541,15 @@ static void wdtStart() {
   if (esp_task_wdt_reconfigure(&wc) != ESP_OK) esp_task_wdt_init(&wc);
   esp_task_wdt_add(NULL);                            // the main loop must report in at least once a minute
 }
+static void netAbortCheck() {                              // main loop: close a request that has waited too long, so the lookup fails cleanly and retries
+  static uint32_t doneFor = 0;
+  uint32_t at = netPhaseAt;
+  if (!netIo || !at || doneFor == at || millis() - at < 40000UL) return;
+  doneFor = at; int fd = -1;
+  portENTER_CRITICAL(&netClMux); NetworkClient *c = netCl; if (c) fd = c->fd(); portEXIT_CRITICAL(&netClMux);
+  if (fd >= 0 && netIo && netPhaseAt == at) lwip_shutdown(fd, SHUT_RDWR);
+  logAdd("closed a request in \"%s\" after %lus (%s)%s", netWhat, (unsigned long)((millis() - at) / 1000UL), netPhase, fd >= 0 ? ": the lookup will retry" : ": no connection to close yet");
+}
 // one line a minute: the record that shows when memory runs low, the loop stops or the lookup task sticks
 static void logHeartbeat() {
   static uint32_t at = 0, loops = 0; static int lowCount = 0; loops++;
@@ -2536,9 +2560,9 @@ static void logHeartbeat() {
   logAdd("ok up %lum free %uK low %uK block %uK wifi %s rssi %d loops %lu net %lus nstack %u lstack %u", (unsigned long)(millis() / 60000UL), (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getMinFreeHeap() / 1024), (unsigned)(mx / 1024),
          WiFi.status() == WL_CONNECTED ? "up" : "DOWN", WiFi.status() == WL_CONNECTED ? WiFi.RSSI() : 0, (unsigned long)loops, (unsigned long)na, netTaskH ? (unsigned)uxTaskGetStackHighWaterMark(netTaskH) : 0u, (unsigned)uxTaskGetStackHighWaterMark(NULL));
   loops = 0;
-  if (na > 30) logAdd("lookup task has been in \"%s\" for %lus", netWhat, (unsigned long)na);
-  if (na > 180) { logAdd("lookup task stuck in \"%s\" for %lus: restarting", netWhat, (unsigned long)na); delay(200); ESP.restart(); }
-  if (mx < 16000) { if (++lowCount >= 3) { logAdd("memory stayed very low for 3 minutes: restarting to recover"); delay(200); ESP.restart(); } } else lowCount = 0;
+  if (na > 30) logAdd("lookup task has been in \"%s\" for %lus%s%s", netWhat, (unsigned long)na, *netPhase ? ", " : "", netPhase);
+  if (na > 180) { logAdd("lookup task stuck in \"%s\" for %lus%s%s (free %uK, biggest block %uK): restarting", netWhat, (unsigned long)na, *netPhase ? ", " : "", netPhase, (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(mx / 1024)); logSaveTail(); delay(200); ESP.restart(); }
+  if (mx < 16000) { if (++lowCount >= 3) { logAdd("memory stayed very low for 3 minutes: restarting to recover"); logSaveTail(); delay(200); ESP.restart(); } } else lowCount = 0;
 }
 
 
@@ -2843,7 +2867,7 @@ void serviceWeb(unsigned long ms) {                        // wait, but keep the
   while (millis() - t0 < ms) { server.handleClient(); ArduinoOTA.handle(); delay(5); }
 }
 bool getOpenSkyToken() {
-  WiFiClientSecure client; client.setInsecure();
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(8);
   HTTPClient http; http.setConnectTimeout(5000);
   http.setTimeout(10000);
   if (!http.begin(client, OPENSKY_TOKEN_URL)) return false;
@@ -2964,7 +2988,7 @@ static int aeroLastCode = 0;                              // HTTP status of the 
 bool aeroFetch(Info *info) {                  // true = got a usable answer (even "no flights")
   aeroLastCode = 0;
   if (!cfg.aeroKey.length() || !(cfg.terms & 2)) return false;
-  WiFiClientSecure client; client.setInsecure();
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(8);
   HTTPClient http; http.setConnectTimeout(5000);
   http.setTimeout(15000);
   String url = String(AEROAPI_BASE_URL) + "/flights/" + info->call + "?max_pages=1";
@@ -3030,7 +3054,7 @@ void aeroLookup(Info *info) {                 // one try now, one more try 60 s 
 
 // Optional free route lookup (adsbdb.com, terms bit 128). true = adsbdb answered (a route, or "unknown callsign").
 static bool adsbFetch(Info *info, float plat, float plon) {
-  WiFiClientSecure client; client.setInsecure();
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(8);
   HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(10000);
   String url = String("https://api.adsbdb.com/v0/callsign/") + info->call;
   if (!http.begin(client, url)) return false;
@@ -3205,7 +3229,7 @@ void pollOpenSky() {
     OPENSKY_BASE_URL, lamin, lomin, lamax, lomax);
   osPolls++;
 
-  WiFiClientSecure client; client.setInsecure();
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(8);
   HTTPClient http; http.setConnectTimeout(5000);
   http.setTimeout(12000);
   http.useHTTP10(true);
@@ -3829,7 +3853,7 @@ static bool spFetchStocks() {
   bool tls = ESP.getMaxAllocHeap() >= 56000UL;             // keep the key private when there is room for a secure connection; otherwise plain HTTP
   snprintf(url, sizeof url, "%s://api.twelvedata.com/quote?symbol=%s&apikey=%s", tls ? "https" : "http", syms.c_str(), cfg.stKey.c_str());
   HTTPClient http; WiFiClientSecure sc; WiFiClient pc; http.setConnectTimeout(5000); http.setTimeout(8000);
-  bool began; if (tls) { sc.setInsecure(); began = http.begin(sc, url); } else began = http.begin(pc, url);
+  bool began; if (tls) { sc.setInsecure(); sc.setHandshakeTimeout(8); began = http.begin(sc, url); } else began = http.begin(pc, url);
   if (!began) return false;
   http.addHeader("Accept", "application/json");
   int code = hGET(http);
@@ -4155,7 +4179,7 @@ static bool avGet(const char *path, JsonDocument &filter, JsonDocument &doc) {
     if (tls && ESP.getMaxAllocHeap() < 56000UL) { snprintf(avMsg, sizeof avMsg, "needs a secure connection and memory is too low (%u)", (unsigned)ESP.getMaxAllocHeap()); return false; }
     char url[200]; snprintf(url, sizeof url, "%s://aviationweather.gov%s", tls ? "https" : "http", path);
     HTTPClient http; WiFiClientSecure sc; WiFiClient pc; http.setConnectTimeout(5000); http.setTimeout(8000); http.useHTTP10(true);
-    bool began; if (tls) { sc.setInsecure(); began = http.begin(sc, url); } else began = http.begin(pc, url);
+    bool began; if (tls) { sc.setInsecure(); sc.setHandshakeTimeout(8); began = http.begin(sc, url); } else began = http.begin(pc, url);
     if (!began) { snprintf(avMsg, sizeof avMsg, "could not start the request"); return false; }
     http.addHeader("Accept", "application/json");
     int code = hGET(http);
@@ -5202,7 +5226,7 @@ bool aeroTrackStatus(Track &t) {                           // one FlightAware ca
   char sa[24], sb[24]; struct tm t1, t2; gmtime_r(&s0, &t1); gmtime_r(&e0, &t2);
   strftime(sa, sizeof sa, "%Y-%m-%dT%H:%M:%SZ", &t1); strftime(sb, sizeof sb, "%Y-%m-%dT%H:%M:%SZ", &t2);
   String url = String(AEROAPI_BASE_URL) + "/flights/" + t.inf.call + "?max_pages=1&start=" + sa + "&end=" + sb;
-  WiFiClientSecure client; client.setInsecure();
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(8);
   HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(15000);
   if (!http.begin(client, url)) return false;
   http.addHeader("x-apikey", cfg.aeroKey); http.addHeader("Accept", "application/json");
@@ -5251,7 +5275,7 @@ bool aeroTrackStatus(Track &t) {                           // one FlightAware ca
 }
 bool aeroTrackPos(Track &t) {                              // one FlightAware call: where the plane is now
   String url = String(AEROAPI_BASE_URL) + "/flights/" + t.faId + "/position";
-  WiFiClientSecure client; client.setInsecure();
+  WiFiClientSecure client; client.setInsecure(); client.setHandshakeTimeout(8);
   HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(15000);
   if (!http.begin(client, url)) return false;
   http.addHeader("x-apikey", cfg.aeroKey); http.addHeader("Accept", "application/json");
@@ -7553,7 +7577,7 @@ static void rmHandle(const char *m) {
   if (d["restart"] | false) rmRestart = true;
 }
 static int rmHttp(bool post, const String &url, const String &body, String &resp, int &nextSec) {
-  WiFiClientSecure c; c.setInsecure();                         // the message itself is encrypted and signed; same TLS setting as the other services
+  WiFiClientSecure c; c.setInsecure(); c.setHandshakeTimeout(8);                         // the message itself is encrypted and signed; same TLS setting as the other services
   HTTPClient http; http.setConnectTimeout(5000); http.setTimeout(8000); http.useHTTP10(true); http.setReuse(false);   // HTTP/1.0: no chunked or kept-alive answer to wait on
   if (!http.begin(c, url)) return -1;
   http.addHeader("Authorization", String("Bearer ") + rm.auth);
@@ -8280,6 +8304,7 @@ void setupWeb() {
     if (!checkAuth()) return server.requestAuthentication();
     String h = F("<html><head><meta http-equiv='refresh' content='5'><meta name='viewport' content='width=device-width,initial-scale=1'></head><body style='font-family:monospace;font-size:13px'><h3>FlyoverWall log v" FW_VERSION "</h3>");
     h += usageHtml();
+    if (prevTail.length()) { String pt = prevTail; pt.replace("&", "&amp;"); pt.replace("<", "&lt;"); pt.replace(">", "&gt;"); h += F("<h4>Just before the last restart (saved to flash, oldest first)</h4><pre>"); h += pt; h += F("</pre>"); }
     { String pl = logText(); pl.replace("&", "&amp;"); pl.replace("<", "&lt;"); pl.replace(">", "&gt;");
       h += F("<h4>Kept across restarts (oldest first; a power cut clears it)</h4><pre>"); h += pl; h += F("</pre><h4>Live log</h4>"); }
     h += "<pre>";
@@ -8293,7 +8318,7 @@ void setupWeb() {
   server.on("/log.txt", HTTP_GET, []() {                 // download the whole log as a text file
     if (!checkAuth()) return server.requestAuthentication();
     String t = "FlyoverWall log v" FW_VERSION "  (up " + String(millis() / 1000) + " s, newest first)\n";
-    t += "\n---- kept across restarts (oldest first; a power cut clears it) ----\n"; t += logText(); t += "\n---- live log, newest first ----\n";
+    t += prevTail.length() ? "\n---- just before the last restart (saved to flash, oldest first) ----\n" + prevTail : String(); t += "\n---- kept across restarts (oldest first; a power cut clears it) ----\n"; t += logText(); t += "\n---- live log, newest first ----\n";
     for (int i = 0; i < logCount; i++) { t += logLine(i); t += "\n"; }
     server.sendHeader("Content-Disposition", "attachment; filename=flyoverwall-log.txt");
     server.send(200, "text/plain", t);
@@ -8498,7 +8523,7 @@ void setup() {
 }
 
 void loop() {
-  wdtFeed(); logHeartbeat();
+  wdtFeed(); netAbortCheck(); logHeartbeat();
   dataTick();
   if (flipActive && !flipTouched) {                      // new board, adapter version not confirmed: swap maps every 45 s until someone opens the setup pages
     if (WiFi.softAPgetStationNum() > 0 || WiFi.status() == WL_CONNECTED) flipTouched = true;
